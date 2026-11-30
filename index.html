@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Naty Sena Conferência</title>
+<link rel="icon" href="logo-natysena.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@500&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<style>
+html{color-scheme:light}
+body{margin:0}
+[hidden]{display:none!important}
+img{max-width:100%}
+/* Layout: barra lateral berinjela fixa com a logo prata (vira faixa no topo no celular) + área de trabalho clara lilás; roxo da marca só para ação e destaque. */
+:root{
+  --bg:#f6f4f8; --surface:#ffffff; --sunk:#eeeaf2; --ink:#231b2b; --muted:#6c6475; --line:#e2dce8;
+  --accent:#6c3d8f; --accent-soft:#efe6f5; --accent-ink:#ffffff;
+  --side:#2a1838; --side-ink:#efebf2; --side-muted:#ad9fba; --side-hover:#3b2650; --side-accent:#d9c6e8;
+  --ok:#2d7a4c; --ok-soft:#e1f1e7; --warn:#a96f12; --warn-soft:#f8eed9; --bad:#bb3a2c; --bad-soft:#f8e3e0;
+  --f-display:"Playfair Display",Georgia,"Times New Roman",serif; --f-label:"Poppins","Segoe UI",system-ui,sans-serif; --f-body:"Inter","Segoe UI",system-ui,sans-serif; --f-num:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141017; --surface:#1d1722; --sunk:#271f2e; --ink:#ece8f0; --muted:#a49cad; --line:#332a3b;
+  --accent:#b88bd8; --accent-soft:#2f2139; --accent-ink:#1a1220;
+  --side:#100a14; --side-ink:#ece8f0; --side-muted:#8f8299; --side-hover:#221829; --side-accent:#c9a6e3;
+  --ok:#5cb985; --ok-soft:#1b2e23; --warn:#e2a84a; --warn-soft:#33291a; --bad:#ea6b5c; --bad-soft:#3a201d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141017; --surface:#1d1722; --sunk:#271f2e; --ink:#ece8f0; --muted:#a49cad; --line:#332a3b;
+  --accent:#b88bd8; --accent-soft:#2f2139; --accent-ink:#1a1220;
+  --side:#100a14; --side-ink:#ece8f0; --side-muted:#8f8299; --side-hover:#221829; --side-accent:#c9a6e3;
+  --ok:#5cb985; --ok-soft:#1b2e23; --warn:#e2a84a; --warn-soft:#33291a; --bad:#ea6b5c; --bad-soft:#3a201d; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:1.55rem} h2{font-size:1.08rem} h3{font-size:.95rem}
+p{margin:0}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:100%}
+/* barra lateral */
+.side{background:var(--side);color:var(--side-ink);display:flex;flex-direction:column;gap:20px;padding:22px 14px;position:sticky;top:0;height:100vh}
+.marca{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:0 8px}
+.marca img{width:190px;max-width:100%;height:auto;display:block}
+.marca small{color:var(--side-muted);font-family:var(--f-label);font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;padding-left:4px}
+.marca-banda{background:var(--side);border-radius:8px;padding:16px 18px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{color:var(--side-muted);text-decoration:none;padding:8px 10px;border-radius:7px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:500}
+.nav a:hover{background:var(--side-hover);color:var(--side-ink)}
+.nav a[aria-current="page"]{background:var(--side-hover);color:var(--side-ink);box-shadow:inset 3px 0 0 var(--side-accent)}
+.nav .cont{font-family:var(--f-num);font-size:11.5px;background:var(--side-accent);color:var(--side);border-radius:20px;padding:0 7px}
+.nav-grupo{font-family:var(--f-label);font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--side-muted);padding:12px 10px 4px;opacity:.85}
+.eu{margin-top:auto;display:flex;gap:10px;align-items:center;padding:10px 8px 0;border-top:1px solid var(--side-hover)}
+.eu img{width:30px;height:30px;border-radius:50%}
+.eu b{display:block;font-weight:500;font-size:13px}
+.eu small{color:var(--side-muted);font-size:11.5px}
+/* área principal */
+.main{padding-block:28px 60px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px));min-width:0;display:flex;flex-direction:column;gap:24px;max-width:1180px}
+.topo{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.topo p{color:var(--muted);margin-top:4px}
+.sec{display:flex;flex-direction:column;gap:12px}
+.sec-cab{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sec-cab span{color:var(--muted);font-size:12.5px}
+.caixa{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.pad{padding:16px 18px}
+/* indicadores */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.kpi{padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.kpi .rot{font-family:var(--f-label);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.kpi .val{font-family:var(--f-num);font-size:1.7rem;line-height:1.25}
+.kpi .sub{color:var(--muted);font-size:12.5px}
+.kpi.alerta .val{color:var(--bad)}
+/* módulos */
+.mods{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.mod{padding:16px;display:flex;flex-direction:column;gap:10px;text-decoration:none;color:inherit}
+.mod:hover{border-color:var(--accent)}
+.mod-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.mod .etapa{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.mod dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:12.5px}
+.mod dt{color:var(--muted)} .mod dd{margin:0;text-align:right}
+/* pílulas */
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:20px;white-space:nowrap}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.p-aberta{background:var(--bad-soft);color:var(--bad)}
+.p-justificada{background:var(--warn-soft);color:var(--warn)}
+.p-resolvida{background:var(--ok-soft);color:var(--ok)}
+.p-neutra{background:var(--sunk);color:var(--muted)}
+.p-acc{background:var(--accent-soft);color:var(--accent)}
+/* divergências */
+.divs{display:flex;flex-direction:column;gap:8px}
+.div{display:grid;grid-template-columns:4px minmax(0,1fr) auto;overflow:hidden}
+.div .faixa{background:var(--muted)}
+.div.g-alta .faixa{background:var(--bad)} .div.g-media .faixa{background:var(--warn)} .div.g-baixa .faixa{background:var(--line)}
+.div-corpo{padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.div-linha{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.div-tipo{font-weight:600}
+.meta{color:var(--muted);font-size:12.5px}
+.div-valor{padding:12px 16px;text-align:right;font-family:var(--f-num);font-size:1.05rem;white-space:nowrap}
+.just{background:var(--sunk);border-radius:7px;padding:8px 10px;font-size:13px}
+.hist{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:2px}
+.acoes{display:flex;gap:8px;flex-wrap:wrap}
+/* botões e formulários */
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn.min{padding:4px 10px;font-size:12.5px}
+.btn.perigo{color:var(--bad)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+label.c{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted);font-weight:500}
+input[type=text],input[type=number],input[type=date],select,textarea{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--ink);width:100%}
+textarea{min-height:64px;resize:vertical}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:4px 12px;cursor:pointer;font-size:13px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* tabelas */
+.rolagem{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{text-align:left;font-weight:600;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right}
+.previa td{white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+/* importação */
+.soltar{border:2px dashed var(--line);border-radius:var(--r);padding:28px 18px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;cursor:pointer;background:var(--surface)}
+.soltar:hover,.soltar.sobre{border-color:var(--accent);background:var(--accent-soft)}
+.soltar b{font-family:var(--f-display)}
+.cols{display:flex;flex-wrap:wrap;gap:6px}
+.col{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:7px;padding:4px 9px;font-size:12.5px;cursor:pointer;background:var(--surface)}
+.col.fora{text-decoration:line-through;color:var(--muted);background:var(--sunk)}
+.camadas{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.camada{padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.camada .cod{font-family:var(--f-num);color:var(--accent);font-size:12px}
+.camada ul{margin:0;padding-left:18px;color:var(--muted);font-size:13px}
+.arqs{display:flex;flex-direction:column}
+.arq{display:flex;justify-content:space-between;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
+.arq:last-child{border-bottom:0}
+.aviso{border-left:3px solid var(--accent);background:var(--accent-soft);border-radius:0 8px 8px 0;padding:10px 14px;font-size:13.5px}
+.vazio{padding:28px 18px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:6px;align-items:center}
+.vazio b{color:var(--ink);font-family:var(--f-display);font-size:1rem}
+.pessoa{display:flex;gap:10px;align-items:center}
+.pessoa img{width:28px;height:28px;border-radius:50%}
+.toast{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:500;z-index:20;max-width:calc(100% - 36px)}
+.centro{min-height:100%;display:grid;place-items:center;padding-block:40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.centro .caixa{max-width:460px;padding:28px;display:flex;flex-direction:column;gap:12px}
+@media (max-width:820px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;height:auto;padding:14px 0 6px;gap:10px}
+  .marca{padding:0 max(16px,env(safe-area-inset-left,0px))}
+  .nav{flex-direction:row;overflow-x:auto;padding:0 max(12px,env(safe-area-inset-left,0px)) 8px;gap:4px}
+  .nav a{white-space:nowrap}
+  .nav a[aria-current="page"]{box-shadow:inset 0 -3px 0 var(--accent)}
+  .nav-grupo{display:none}
+  .eu{display:none}
+  .main{padding-block:20px 50px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .div{grid-template-columns:4px minmax(0,1fr)}
+  .div-valor{grid-column:2;text-align:left;padding:0 14px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.ini{width:30px;height:30px;border-radius:50%;background:var(--side-accent);color:var(--side);display:grid;place-items:center;font-weight:600;font-size:13px;flex:none}
+.pessoa .ini{background:var(--accent-soft);color:var(--accent);width:28px;height:28px}
+.entrar{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.entrar-marca{background:var(--side);display:flex;flex-direction:column;justify-content:center;gap:18px;padding-block:48px;padding-left:max(40px,env(safe-area-inset-left,0px));padding-right:40px;color:var(--side-ink)}
+.entrar-marca img{width:min(420px,100%)}
+.entrar-marca p{color:var(--side-muted);max-width:40ch}
+.entrar-form{display:grid;place-items:center;padding-block:40px;padding-left:24px;padding-right:max(24px,env(safe-area-inset-right,0px))}
+.entrar-form form{width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
+.entrar-form input[type=email],.entrar-form input[type=password]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;color:var(--ink);width:100%}
+.troca{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font-weight:500;text-align:left}
+.erro{color:var(--bad);font-size:13px}
+.sair{background:none;border:0;color:var(--side-muted);cursor:pointer;font-size:12px;padding:0;text-decoration:underline}
+@media (max-width:820px){
+  .entrar{grid-template-columns:minmax(0,1fr)}
+  .entrar-marca{padding-block:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .entrar-marca img{width:min(300px,100%)}
+}
+</style>
+</head>
+<body>
+<div id="app"><div class="centro"><div class="caixa"><h2>Abrindo o sistema…</h2><p class="meta">Conectando ao banco de dados da Naty Sena Origens.</p></div></div></div>
+<div id="toast" class="toast" hidden></div>
+<script>
+"use strict";
+/* ============ Catálogos (da especificação) ============ */
+const MODS = {
+  cartoes:{nome:"Conciliação de cartões",curto:"Cartões",etapa:1,estado:"Próxima a ser ligada",
+    resumo:"Confere Trinks, Stone e Sicoob em três camadas, uma conferindo a outra.",
+    camadas:[
+      {cod:"1.1",tit:"Trinks × Stone",txt:"Cada venda em cartão no Trinks precisa ter a transação na Stone. Cruza data, valor, bandeira, crédito/débito e parcelas.",
+       aponta:["Venda no Trinks sem transação na Stone","Transação na Stone sem lançamento no Trinks","Diferença de valor","Forma de pagamento errada (crédito × débito, parcelas)"]},
+      {cod:"1.2",tit:"Stone × taxas contratadas",txt:"A taxa descontada em cada venda bate com a contratada por bandeira, modalidade e parcelamento, incluindo antecipação.",
+       aponta:["Taxa acima do contratado","Antecipação fora do combinado","Sem tabela: o sistema deduz o padrão e sinaliza o que foge dele"]},
+      {cod:"1.3",tit:"Stone × Sicoob",txt:"Cada repasse previsto nos recebíveis caiu na conta do Sicoob, no valor líquido e na data prevista.",
+       aponta:["Repasse atrasado","Repasse faltando","Repasse que veio a menos"]}],
+    tipos:["Venda sem transação na Stone","Transação sem lançamento no Trinks","Diferença de valor","Forma de pagamento errada","Taxa fora do contratado","Repasse atrasado","Repasse faltando","Repasse a menos"]},
+  caixa:{nome:"Caixa e sangrias",curto:"Caixa",etapa:2,estado:"Etapa 2",
+    resumo:"Audita o fechamento diário do caixa e acompanha cada sangria até virar depósito no Sicoob.",
+    camadas:[
+      {cod:"2.1",tit:"Auditoria do caixa",txt:"Compara o valor registrado no Trinks com o valor contado no fechamento.",aponta:["Diferença de caixa","Saída sem justificativa"]},
+      {cod:"2.2",tit:"Sangrias e depósitos",txt:"A recepção registra cada sangria (valor, horário, responsável e foto do comprovante). O sistema confere se virou depósito no Sicoob.",
+       aponta:["Sangria sem depósito","Saldo de sangrias pendentes e há quantos dias"]}],
+    tipos:["Diferença de caixa","Saída sem justificativa","Sangria sem depósito"]},
+  boletos:{nome:"Boletos e contas a pagar",curto:"Boletos",etapa:3,estado:"Etapa 3",
+    resumo:"Cruza o GestãoClick com o Sicoob: boletos a receber e pagamentos feitos.",
+    camadas:[
+      {cod:"3.1",tit:"Boletos (a receber)",txt:"Cada boleto do GestãoClick contra o do Sicoob, por nosso número, valor e vencimento. Confere também a tarifa de cobrança.",
+       aponta:["Pago no Sicoob e aberto no GestãoClick","Baixado no GestãoClick sem pagamento","Valor pago diferente","Boleto só em um dos lados"]},
+      {cod:"3.2",tit:"Saídas (a pagar)",txt:"Cada pagamento do GestãoClick contra o débito no extrato, por data, valor e favorecido.",
+       aponta:["Saída no banco sem lançamento","Lançamento sem saída no banco","Diferença de valor ou de data"]}],
+    tipos:["Pago no Sicoob, aberto no GestãoClick","Baixado sem pagamento","Valor pago diferente","Boleto só em um lado","Tarifa de cobrança incorreta","Saída no banco sem lançamento","Lançamento sem saída no banco","Diferença de valor ou data"]},
+  estoque:{nome:"Estoque por inventário",curto:"Estoque",etapa:4,estado:"Etapa 4",
+    resumo:"A estoquista lança a contagem física e o sistema compara com o saldo do Trinks.",
+    camadas:[
+      {cod:"4.1",tit:"Contagem × Trinks",txt:"Guarda cada contagem com data, responsável, quantidade contada, saldo do sistema e diferença.",aponta:["Perda","Uso interno","Erro de lançamento"]}],
+    tipos:["Perda","Uso interno","Erro de lançamento","Diferença sem causa"]}
+};
+const TIPOS = {
+  trinks_vendas:{nome:"Trinks · vendas com forma de pagamento",mods:["cartoes"]},
+  stone_vendas:{nome:"Stone · vendas / transações",mods:["cartoes"]},
+  stone_recebiveis:{nome:"Stone · recebíveis / repasses",mods:["cartoes"]},
+  taxas:{nome:"Tabela de taxas contratadas (opcional)",mods:["cartoes"],opcional:true},
+  sicoob_extrato:{nome:"Sicoob · extrato da conta",mods:["cartoes","caixa","boletos"]},
+  trinks_caixa:{nome:"Trinks · fechamento de caixa",mods:["caixa"]},
+  gc_receber:{nome:"GestãoClick · contas a receber",mods:["boletos"]},
+  gc_pagar:{nome:"GestãoClick · contas a pagar",mods:["boletos"]},
+  sicoob_cobranca:{nome:"Sicoob · títulos de cobrança (francesinha)",mods:["boletos"]},
+  trinks_estoque:{nome:"Trinks · posição de estoque",mods:["estoque"]}
+};
+const PAPEIS = {
+  gestora:{nome:"Gestora",views:["painel","cartoes","caixa","boletos","estoque","importar","divergencias","equipe"],mods:["cartoes","caixa","boletos","estoque"],importa:true,justifica:true,resolve:true},
+  gerente:{nome:"Gerente",views:["painel","caixa","estoque","importar","divergencias"],mods:["caixa","estoque"],importa:true,justifica:true},
+  financeiro:{nome:"Financeiro",views:["painel","cartoes","boletos","importar","divergencias"],mods:["cartoes","boletos"],importa:true,justifica:true},
+  recepcao:{nome:"Recepção / caixa",views:["caixa"],mods:["caixa"]},
+  estoquista:{nome:"Estoquista",views:["estoque"],mods:["estoque"]}
+};
+const VIEWS = {painel:"Painel",cartoes:"Cartões",caixa:"Caixa e sangrias",boletos:"Boletos e contas",estoque:"Estoque",importar:"Importar arquivos",divergencias:"Divergências",equipe:"Equipe"};
+const STATUS = {aberta:"Aberta",justificada:"Justificada",resolvida:"Resolvida"};
+const LGPD = /cliente|cpf|telefone|celular|e-?mail|endere[cç]|whats|nascimento|\brg\b/i;
+
+
+/* ============ Estado ============ */
+const S = {view:"painel",me:null,email:"",perfis:[],convites:[],imps:[],divs:[],
+  f:{}, imp:null, fStatus:"aberta", fMod:"", novaDiv:false, justAberta:null, ocupado:false, modoEntrar:"entrar", erroEntrar:"", carregando:true, podeEscrever:true, semConexao:false};
+let sb=null, canal=null;
+
+/* ============ Utilidades ============ */
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BRL = new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
+const brl = n => BRL.format(Number(n)||0);
+const agora = () => new Date().toISOString();
+const dataBR = iso => { if(!iso) return "—"; const d=String(iso).slice(0,10).split("-"); return d.length===3?`${d[2]}/${d[1]}/${d[0]}`:esc(iso); };
+const dataHoraBR = iso => { if(!iso) return "—"; const d=new Date(iso); return isNaN(d)?dataBR(iso):d.toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}); };
+const gravidade = v => { const a=Math.abs(Number(v)||0); return a>=500?"alta":a>=100?"media":"baixa"; };
+const GRAV = {alta:"Alta",media:"Média",baixa:"Baixa"};
+function perfil(id){ return S.perfis.find(p=>p.id===id); }
+function nome(id){ const p=perfil(id); return p?(p.nome||p.email):"Alguém"; }
+function iniciais(id){ const n=nome(id).trim(); return esc((n[0]||"?").toUpperCase()); }
+function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>t.hidden=true,4200); }
+function papel(){ const p=perfil(S.me); return p?p.papel:null; }
+function P(){ return PAPEIS[papel()]||null; }
+function modsVisiveis(){ return P()?P().mods:[]; }
+function divsVisiveis(){ const m=modsVisiveis(); return S.divs.filter(d=>m.includes(d.modulo)); }
+function impsVisiveis(){ const m=modsVisiveis(); return S.imps.filter(i=>(TIPOS[i.tipo]?.mods||[]).some(x=>m.includes(x))); }
+const S_podeEscrever = () => !!P() && !!(P().importa||P().justifica);
+function msgErro(e){ return (e&&e.message)||"tente de novo"; }
+
+/* ============ Conexão ============ */
+const mapImp = r => ({id:r.id,tipo:r.tipo,arquivo:r.arquivo,aba:r.aba,ini:r.ini||"",fim:r.fim||"",linhas:r.linhas,colunas:r.colunas||[],descartadas:r.descartadas||[],partes:r.partes,por:r.por,em:r.em});
+const mapDiv = r => ({id:r.id,modulo:r.modulo,tipo:r.tipo,valor:Number(r.valor),data:r.data||"",descricao:r.descricao||"",status:r.status,origem:r.origem,
+  justificativa:r.justificativa||"",criadoPor:r.criado_por,criadoEm:r.criado_em,resolvidoPor:r.resolvido_por,resolvidoEm:r.resolvido_em,historico:r.historico||[]});
+async function carregar(qual){
+  try{
+    if(!qual||qual==="perfis"){ const {data,error}=await sb.from("perfis").select("*").order("criado_em"); if(error) throw error; S.perfis=data||[]; }
+    if((!qual||qual==="convites") && papel()==="gestora"){ const {data}=await sb.from("convites").select("*").order("criado_em"); S.convites=data||[]; }
+    if(!qual||qual==="imps"){ const {data,error}=await sb.from("importacoes").select("id,tipo,arquivo,aba,ini,fim,linhas,colunas,descartadas,partes,por,em").order("em",{ascending:false}).limit(300); if(error) throw error; S.imps=(data||[]).map(mapImp); }
+    if(!qual||qual==="divs"){ const {data,error}=await sb.from("divergencias").select("*").order("criado_em",{ascending:false}).limit(1000); if(error) throw error; S.divs=(data||[]).map(mapDiv); }
+  }catch(e){ toast("Falha ao ler os dados: "+msgErro(e)); }
+  render();
+}
+async function entrouNaConta(sessao){
+  S.me=sessao.user.id; S.email=sessao.user.email||""; S.carregando=true; render();
+  await carregar(); S.carregando=false;
+  if(!canal){
+    canal=sb.channel("mudancas")
+      .on("postgres_changes",{event:"*",schema:"public",table:"divergencias"},()=>carregar("divs"))
+      .on("postgres_changes",{event:"*",schema:"public",table:"importacoes"},()=>carregar("imps"))
+      .on("postgres_changes",{event:"*",schema:"public",table:"perfis"},()=>carregar("perfis"))
+      .subscribe();
+  }
+  lerHash(); render();
+}
+function saiuDaConta(){ S.me=null; S.perfis=[]; S.imps=[]; S.divs=[]; S.convites=[]; S.carregando=false; if(canal){ sb.removeChannel(canal); canal=null; } render(); }
+async function iniciar(){
+  const cfg=window.CONFIG||{};
+  if(!window.supabase||!cfg.SUPABASE_URL||/COLE/.test(cfg.SUPABASE_URL)){ telaSimples("Sistema ainda não configurado","Falta ligar o banco de dados (arquivo config.js)."); return; }
+  sb=window.supabase.createClient(cfg.SUPABASE_URL,cfg.SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange((ev,sessao)=>{
+    if(sessao&&sessao.user){ if(S.me!==sessao.user.id) entrouNaConta(sessao); }
+    else saiuDaConta();
+  });
+  const {data}=await sb.auth.getSession();
+  if(!data.session){ S.carregando=false; render(); }
+}
+function telaSimples(t,txt){ document.getElementById("app").innerHTML=`<div class="centro"><div class="caixa"><h2>${esc(t)}</h2><p class="meta">${esc(txt)}</p></div></div>`; }
+function lerHash(){ const h=(location.hash||"").slice(1); const vs=P()?P().views:[]; S.view = vs.includes(h)?h:(vs[0]||"painel"); }
+addEventListener("hashchange",()=>{ lerHash(); render(); });
+
+/* ============ Render ============ */
+function render(){
+  const foco=document.activeElement, fid=foco&&foco.id, sel=foco&&("selectionStart" in foco)?(()=>{try{return [foco.selectionStart,foco.selectionEnd];}catch(e){return null;}})():null;
+  const app=document.getElementById("app");
+  if(!S.me){ app.innerHTML=S.carregando?app.innerHTML:telaEntrar(); }
+  else if(S.carregando){ return; }
+  else if(!papel()){ app.innerHTML=telaPendente(); }
+  else { lerHash(); app.innerHTML=`<div class="app">${barra()}<main class="main" id="main">${conteudo()}</main></div>`; }
+  if(fid){ const el=document.getElementById(fid); if(el){ el.focus(); if(sel&&el.setSelectionRange) try{ el.setSelectionRange(sel[0],sel[1]); }catch(e){} } }
+}
+function telaEntrar(){
+  const primeiro=S.modoEntrar==="criar";
+  return `<div class="entrar">
+    <div class="entrar-marca"><img src="logo-natysena.png" alt="Naty Sena Origens"><p>Conferência financeira: cartões, caixa, boletos e estoque, conferidos todo dia.</p></div>
+    <div class="entrar-form"><form id="f-entrar" novalidate>
+      <h1>${primeiro?"Primeiro acesso":"Entrar"}</h1>
+      <p class="meta">${primeiro?"Use o e-mail que a gestora cadastrou e crie a sua senha.":"Use o e-mail e a senha que você criou no primeiro acesso."}</p>
+      <label class="c" for="e-email">E-mail<input id="e-email" type="email" autocomplete="email" required value="${esc(S.f.eEmail||"")}" data-f="eEmail"></label>
+      <label class="c" for="e-senha">${primeiro?"Crie uma senha (mínimo 8 caracteres)":"Senha"}<input id="e-senha" type="password" autocomplete="${primeiro?"new-password":"current-password"}" required minlength="8"></label>
+      ${S.erroEntrar?`<p class="erro" role="alert">${esc(S.erroEntrar)}</p>`:""}
+      <button class="btn pri" type="submit" ${S.ocupado?"disabled":""}>${S.ocupado?"Aguarde…":primeiro?"Criar senha e entrar":"Entrar"}</button>
+      <button class="troca" type="button" data-a="modo-entrar">${primeiro?"Já tenho senha: entrar":"Primeiro acesso? Criar minha senha"}</button>
+      <p class="meta">Esqueceu a senha? Peça para a gestora liberar um novo acesso.</p>
+    </form></div></div>`;
+}
+function telaPendente(){
+  return `<div class="centro"><div class="caixa">
+    <div class="marca-banda"><div class="marca"><img src="logo-natysena.png" alt="Naty Sena Origens"><small>Conferência financeira</small></div></div>
+    <h2>Seu acesso foi retirado ou ainda não foi liberado</h2>
+    <p class="meta">Você entrou como <b>${esc(S.email)}</b>, mas essa conta não tem um papel no sistema. Fale com a gestora.</p>
+    <button class="btn" data-a="sair">Sair</button>
+  </div></div>`;
+}
+function barra(){
+  const vs=P().views, abertas=divsVisiveis().filter(d=>d.status==="aberta").length;
+  const link=v=>`<a href="#${v}" ${S.view===v?'aria-current="page"':""}><span>${VIEWS[v]}</span>${v==="divergencias"&&abertas?`<span class="cont">${abertas}</span>`:""}</a>`;
+  const grupo=(t,lista)=>{ const l=lista.filter(v=>vs.includes(v)); return l.length?`<div class="nav-grupo">${t}</div>${l.map(link).join("")}`:""; };
+  return `<aside class="side">
+    <div class="marca"><img src="logo-natysena.png" alt="Naty Sena Origens"><small>Conferência financeira</small></div>
+    <nav class="nav" aria-label="Seções">
+      ${grupo("Visão geral",["painel","divergencias"])}
+      ${grupo("Módulos",["cartoes","caixa","boletos","estoque"])}
+      ${grupo("Dados",["importar","equipe"])}
+    </nav>
+    <div class="eu"><span class="ini">${iniciais(S.me)}</span><div><b>${esc(nome(S.me))}</b><small>${esc(P().nome)} · <button class="sair" data-a="sair">Sair</button></small></div></div>
+  </aside>`;
+}
+function conteudo(){
+  const aviso = (S.semConexao?`<p class="aviso">Não consegui confirmar os dados com o servidor. O que aparece pode estar desatualizado; a página continua tentando.</p>`:"")
+    + (!S.podeEscrever?`<p class="aviso">Seu acesso é só de leitura. Peça à gestora para compartilhar como <b>Colaborador</b>.</p>`:"");
+  const v=S.view;
+  const corpo = v==="painel"?vPainel(): v==="importar"?vImportar(): v==="divergencias"?vDivergencias(): v==="equipe"?vEquipe(): vModulo(v);
+  return aviso+corpo;
+}
+
+/* ---------- Painel ---------- */
+function vPainel(){
+  const ds=divsVisiveis(), ab=ds.filter(d=>d.status==="aberta"), ju=ds.filter(d=>d.status==="justificada");
+  const mes=new Date().toISOString().slice(0,7), res=ds.filter(d=>d.status==="resolvida"&&(d.resolvidoEm||"").startsWith(mes));
+  const sete=Date.now()-7*864e5, imps=impsVisiveis(), imps7=imps.filter(i=>new Date(i.em).getTime()>=sete);
+  const soma=ab.reduce((a,d)=>a+Math.abs(Number(d.valor)||0),0);
+  const mesNome=new Date().toLocaleDateString("pt-BR",{month:"long"});
+  const alertas=[...ab].sort((a,b)=>Math.abs(b.valor||0)-Math.abs(a.valor||0)).slice(0,5);
+  const hoje=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  return `
+  <div class="topo"><div><h1>Painel</h1><p>${esc(hoje.charAt(0).toUpperCase()+hoje.slice(1))} · ${esc(P().nome)}</p></div>
+    ${papel()==="gestora"?`<button class="btn pri" data-a="exportar" ${S.ocupado?"disabled":""}>${S.ocupado?"Preparando o Excel…":"Exportar tudo em Excel"}</button>`:""}</div>
+  <div class="kpis">
+    <div class="caixa kpi ${ab.length?"alerta":""}"><span class="rot">Divergências abertas</span><span class="val">${ab.length}</span><span class="sub num">${brl(soma)} em jogo</span></div>
+    <div class="caixa kpi"><span class="rot">Justificadas</span><span class="val">${ju.length}</span><span class="sub">aguardando a gestora</span></div>
+    <div class="caixa kpi"><span class="rot">Resolvidas em ${esc(mesNome)}</span><span class="val">${res.length}</span><span class="sub">com quem resolveu e quando</span></div>
+    <div class="caixa kpi"><span class="rot">Importações · 7 dias</span><span class="val">${imps7.length}</span><span class="sub">${imps[0]?"última em "+dataHoraBR(imps[0].em):"nenhum arquivo ainda"}</span></div>
+  </div>
+  <section class="sec"><div class="sec-cab"><h2>Módulos</h2><span>ordem de construção</span></div>
+    <div class="mods">${modsVisiveis().map(cardModulo).join("")}</div></section>
+  <section class="sec"><div class="sec-cab"><h2>Alertas em aberto</h2><span>maiores valores primeiro</span></div>
+    ${alertas.length?`<div class="divs">${alertas.map(d=>cardDiv(d,true)).join("")}</div>`:`<div class="caixa vazio"><b>Nenhuma divergência aberta</b><span>Quando a conferência achar algo que não bate, aparece aqui com o valor e a gravidade.</span></div>`}
+    ${ab.length>5?`<a class="btn" href="#divergencias" style="align-self:flex-start;text-decoration:none">Ver as ${ab.length} abertas</a>`:""}
+  </section>
+  <section class="sec"><div class="sec-cab"><h2>Últimas importações</h2><span>quem importou, qual arquivo, qual período</span></div>
+    ${tabelaImps(imps.slice(0,8),false)}</section>`;
+}
+function cardModulo(k){
+  const m=MODS[k], ds=S.divs.filter(d=>d.modulo===k), ab=ds.filter(d=>d.status==="aberta");
+  const ult=S.imps.find(i=>(TIPOS[i.tipo]?.mods||[]).includes(k));
+  return `<a class="caixa mod" href="#${k}">
+    <div class="mod-top"><div><div class="etapa">Módulo ${m.etapa}</div><h3>${esc(m.nome)}</h3></div>
+      ${ab.length?`<span class="pill p-aberta">${ab.length} aberta${ab.length>1?"s":""}</span>`:`<span class="pill ${m.etapa===1?"p-acc":"p-neutra"}">${esc(m.estado)}</span>`}</div>
+    <dl><dt>Em aberto</dt><dd class="num">${brl(ab.reduce((a,d)=>a+Math.abs(Number(d.valor)||0),0))}</dd>
+      <dt>Último arquivo</dt><dd>${ult?dataBR(ult.em):"—"}</dd></dl></a>`;
+}
+
+/* ---------- Página de módulo ---------- */
+function vModulo(k){
+  const m=MODS[k], p=P();
+  const tipos=Object.entries(TIPOS).filter(([,t])=>t.mods.includes(k));
+  const arqs=tipos.map(([tk,t])=>{ const ult=S.imps.find(i=>i.tipo===tk);
+    return `<div class="arq"><div><b style="font-weight:500">${esc(t.nome)}</b>${ult?`<div class="meta">${ult.ini?`Período ${dataBR(ult.ini)} a ${dataBR(ult.fim)} · `:""}${Number(ult.linhas)||0} linhas · ${esc(nome(ult.por))}, ${dataHoraBR(ult.em)}</div>`:""}</div>
+      ${ult?`<span class="pill p-resolvida">Importado</span>`:`<span class="pill ${t.opcional?"p-neutra":"p-aberta"}">${t.opcional?"Opcional":"Falta enviar"}</span>`}</div>`; }).join("");
+  const ds=S.divs.filter(d=>d.modulo===k);
+  const estado = k==="cartoes"
+    ? `<p class="aviso">A conferência automática deste módulo é a próxima a ser ligada. Importe os arquivos abaixo, do mesmo período: com eles o sistema passa a cruzar tudo sozinho e lançar as divergências aqui.</p>`
+    : `<p class="aviso">Este módulo é a etapa ${m.etapa} da construção. A estrutura já está pronta; a conferência automática vem depois da de cartões.${k==="caixa"?" O registro de sangrias com foto do comprovante entra junto.":k==="estoque"?" O lançamento da contagem física entra junto.":""}</p>`;
+  const proprio = (papel()==="recepcao"||papel()==="estoquista")
+    ? `<section class="sec"><h2>${papel()==="recepcao"?"Seus lançamentos de caixa e sangria":"Suas contagens"}</h2><div class="caixa vazio"><b>Nada lançado ainda</b><span>${papel()==="recepcao"?"Aqui você vai registrar cada sangria com valor, horário e a foto do comprovante de depósito, e o fechamento do caixa.":"Aqui você vai lançar a quantidade contada de cada produto."} Essa tela chega na etapa ${m.etapa}.</span></div></section>` : "";
+  return `
+  <div class="topo"><div><h1>${esc(m.nome)}</h1><p>${esc(m.resumo)}</p></div>${p.importa?`<a class="btn pri" style="text-decoration:none" href="#importar" data-a="ir-importar" data-mod="${k}">Importar arquivo</a>`:""}</div>
+  ${estado}
+  <section class="sec"><h2>O que o sistema confere</h2>
+    <div class="camadas">${m.camadas.map(c=>`<div class="caixa camada"><span class="cod">${esc(c.cod)}</span><h3>${esc(c.tit)}</h3><p>${esc(c.txt)}</p><ul>${c.aponta.map(a=>`<li>${esc(a)}</li>`).join("")}</ul></div>`).join("")}</div></section>
+  ${p.importa?`<section class="sec"><div class="sec-cab"><h2>Arquivos deste módulo</h2><span>mais recente de cada tipo</span></div><div class="caixa arqs">${arqs}</div></section>`:""}
+  ${proprio}
+  ${p.justifica?`<section class="sec"><div class="sec-cab"><h2>Divergências do módulo</h2><span>${ds.filter(d=>d.status!=="resolvida").length} pendentes</span></div>
+    ${ds.length?`<div class="divs">${ds.slice(0,30).map(d=>cardDiv(d,false)).join("")}</div>`:`<div class="caixa vazio"><b>Nenhuma divergência neste módulo</b><span>Elas aparecem aqui quando a conferência rodar, ou quando alguém registrar uma em Divergências.</span></div>`}</section>`:""}`;
+}
+
+/* ---------- Divergências ---------- */
+function cardDiv(d,compacto){
+  const g=gravidade(d.valor), p=P(), m=MODS[d.modulo];
+  const hist=(d.historico||[]).map(h=>`<span>${dataHoraBR(h.em)} · ${esc(STATUS[h.acao]||h.acao)} por ${esc(nome(h.por))}</span>`).join("");
+  const abrindo=S.justAberta===d.id;
+  let acoes="";
+  if(!compacto && S.podeEscrever){
+    if(d.status==="aberta"&&p.justifica) acoes+=`<button class="btn min" data-a="justificar" data-id="${d.id}">Justificar</button>`;
+    if(d.status!=="resolvida"&&p.resolve) acoes+=`<button class="btn min pri" data-a="resolver" data-id="${d.id}">Marcar como resolvida</button>`;
+    if(d.status!=="aberta"&&p.resolve) acoes+=`<button class="btn min" data-a="reabrir" data-id="${d.id}">Reabrir</button>`;
+  }
+  return `<article class="caixa div g-${g}"><div class="faixa"></div>
+    <div class="div-corpo">
+      <div class="div-linha"><span class="div-tipo">${esc(d.tipo)}</span><span class="pill p-${esc(d.status)}">${esc(STATUS[d.status]||d.status)}</span><span class="meta">${esc(m?m.curto:d.modulo)} · ${d.data?dataBR(d.data):"sem data"} · gravidade ${GRAV[g]}</span></div>
+      ${d.descricao?`<p>${esc(d.descricao)}</p>`:""}
+      ${d.justificativa?`<div class="just"><b>Justificativa:</b> ${esc(d.justificativa)}</div>`:""}
+      ${!compacto&&hist?`<div class="hist">${hist}</div>`:""}
+      ${abrindo?`<label class="c" for="j-${d.id}">Por que isso aconteceu?<textarea id="j-${d.id}" data-f="just">${esc(S.f.just||"")}</textarea></label>
+        <div class="acoes"><button class="btn min pri" data-a="salvar-just" data-id="${d.id}">Salvar justificativa</button><button class="btn min" data-a="cancelar-just">Cancelar</button></div>`:(acoes?`<div class="acoes">${acoes}</div>`:"")}
+    </div>
+    <div class="div-valor">${brl(d.valor)}</div></article>`;
+}
+function vDivergencias(){
+  const mods=modsVisiveis(), p=P();
+  let ds=divsVisiveis();
+  if(S.fMod) ds=ds.filter(d=>d.modulo===S.fMod);
+  const cont=st=>ds.filter(d=>st==="todas"||d.status===st).length;
+  const lista=ds.filter(d=>S.fStatus==="todas"||d.status===S.fStatus);
+  const chip=(st,t)=>`<button class="chip" data-a="f-status" data-v="${st}" aria-pressed="${S.fStatus===st}">${t} <span class="num">${cont(st)}</span></button>`;
+  const f=S.f;
+  const modSel=f.dMod||mods[0];
+  const form = S.novaDiv?`<div class="caixa pad sec"><h2>Registrar divergência</h2>
+    <div class="campos">
+      <label class="c" for="d-mod">Módulo<select id="d-mod" data-f="dMod">${mods.map(k=>`<option value="${k}" ${modSel===k?"selected":""}>${esc(MODS[k].nome)}</option>`).join("")}</select></label>
+      <label class="c" for="d-tipo">O que não bate<select id="d-tipo" data-f="dTipo">${MODS[modSel].tipos.map(t=>`<option ${f.dTipo===t?"selected":""}>${esc(t)}</option>`).join("")}</select></label>
+      <label class="c" for="d-valor">Valor da diferença (R$)<input id="d-valor" type="number" step="0.01" inputmode="decimal" data-f="dValor" value="${esc(f.dValor||"")}"></label>
+      <label class="c" for="d-data">Data do fato<input id="d-data" type="date" data-f="dData" value="${esc(f.dData||"")}"></label>
+    </div>
+    <label class="c" for="d-desc">Detalhes (nº do documento, bandeira, parcela…)<textarea id="d-desc" data-f="dDesc">${esc(f.dDesc||"")}</textarea></label>
+    <div class="acoes"><button class="btn pri" data-a="salvar-div">Registrar</button><button class="btn" data-a="nova-div">Cancelar</button></div></div>`:"";
+  return `
+  <div class="topo"><div><h1>Divergências</h1><p>Tudo o que não bateu: aberta → justificada → resolvida.</p></div>
+    ${p.justifica&&S.podeEscrever&&!S.novaDiv?`<button class="btn pri" data-a="nova-div">Registrar divergência</button>`:""}</div>
+  ${form}
+  <div class="filtros">${chip("aberta","Abertas")}${chip("justificada","Justificadas")}${chip("resolvida","Resolvidas")}${chip("todas","Todas")}
+    <select id="f-mod" data-a="f-mod" style="width:auto"><option value="">Todos os módulos</option>${mods.map(k=>`<option value="${k}" ${S.fMod===k?"selected":""}>${esc(MODS[k].curto)}</option>`).join("")}</select></div>
+  ${lista.length?`<div class="divs">${lista.map(d=>cardDiv(d,false)).join("")}</div>`:`<div class="caixa vazio"><b>Nada por aqui</b><span>${S.fStatus==="aberta"?"Nenhuma divergência aberta neste filtro.":"Nenhuma divergência neste filtro."}</span></div>`}`;
+}
+
+/* ---------- Importar ---------- */
+function vImportar(){
+  const mods=modsVisiveis();
+  const tipos=Object.entries(TIPOS).filter(([,t])=>t.mods.some(m=>mods.includes(m)));
+  const I=S.imp, tipoSel=S.f.iTipo||tipos[0][0];
+  let previa="";
+  if(I&&I.cab){
+    const keep=I.cab.map((_,i)=>i).filter(i=>!I.fora.has(i));
+    previa=`<div class="caixa pad sec">
+      <div class="sec-cab"><h2>${esc(I.arquivo)}</h2><span class="num">${I.linhas.length} linhas · ${I.cab.length} colunas</span></div>
+      ${Object.keys(I.abas).length>1?`<label class="c" for="i-aba">Aba da planilha<select id="i-aba" data-a="i-aba">${Object.keys(I.abas).map(a=>`<option ${a===I.aba?"selected":""}>${esc(a)}</option>`).join("")}</select></label>`:""}
+      <div class="sec"><h3>Colunas que vão para o sistema</h3><p class="meta">Clique para tirar uma coluna. As que parecem dado pessoal de cliente (nome, CPF, telefone, e-mail) já vêm tiradas, pela LGPD.</p>
+        <div class="cols">${I.cab.map((c,i)=>`<button class="col ${I.fora.has(i)?"fora":""}" data-a="col" data-i="${i}" aria-pressed="${!I.fora.has(i)}">${esc(c)}</button>`).join("")}</div></div>
+      <div class="rolagem caixa"><table class="previa"><thead><tr>${keep.map(i=>`<th>${esc(I.cab[i])}</th>`).join("")}</tr></thead>
+        <tbody>${I.linhas.slice(0,6).map(r=>`<tr>${keep.map(i=>`<td>${esc(r[i])}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <div class="campos">
+        <label class="c" for="i-ini">Período: de<input id="i-ini" type="date" data-f="iIni" value="${esc(S.f.iIni||"")}"></label>
+        <label class="c" for="i-fim">até<input id="i-fim" type="date" data-f="iFim" value="${esc(S.f.iFim||"")}"></label>
+      </div>
+      <div class="acoes"><button class="btn pri" data-a="salvar-imp" ${S.ocupado?"disabled":""}>${S.ocupado?"Salvando…":"Salvar importação"}</button><button class="btn" data-a="limpar-imp">Trocar arquivo</button></div>
+    </div>`;
+  }
+  return `
+  <div class="topo"><div><h1>Importar arquivos</h1><p>Upload diário dos relatórios exportados. Excel (.xlsx, .xls), CSV ou extrato OFX.</p></div></div>
+  ${S.podeEscrever?`<div class="caixa pad sec">
+    <label class="c" for="i-tipo">Que arquivo é este?<select id="i-tipo" data-f="iTipo">${tipos.map(([k,t])=>`<option value="${k}" ${tipoSel===k?"selected":""}>${esc(t.nome)}</option>`).join("")}</select></label>
+    ${I&&I.cab?"":`<label class="soltar" id="soltar" for="i-arq"><b>Arraste o arquivo aqui ou clique para escolher</b><span class="meta">${I&&I.erro?esc(I.erro):"O arquivo é lido no seu navegador; você confere as colunas antes de salvar."}</span></label>
+    <input id="i-arq" type="file" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,.ofx,.qfx" hidden>`}
+  </div>`:""}
+  ${previa}
+  <section class="sec"><div class="sec-cab"><h2>Histórico de importações</h2><span>${impsVisiveis().length} arquivos</span></div>${tabelaImps(impsVisiveis(),papel()==="gestora")}</section>`;
+}
+function tabelaImps(lista,apagar){
+  if(!lista.length) return `<div class="caixa vazio"><b>Nenhum arquivo importado</b><span>Comece pelo Módulo 1: vendas do Trinks, vendas e recebíveis da Stone e extrato do Sicoob, do mesmo período.</span></div>`;
+  return `<div class="caixa rolagem"><table><thead><tr><th>Quando</th><th>Quem</th><th>Arquivo</th><th>Tipo</th><th>Período</th><th class="r">Linhas</th>${apagar?"<th></th>":""}</tr></thead><tbody>
+    ${lista.map(i=>`<tr><td class="num">${dataHoraBR(i.em)}</td><td>${esc(nome(i.por))}</td><td>${esc(i.arquivo)}</td><td>${esc(TIPOS[i.tipo]?.nome||i.tipo)}</td>
+      <td class="num">${i.ini?`${dataBR(i.ini)} a ${dataBR(i.fim)}`:"—"}</td><td class="r num">${Number(i.linhas)||0}</td>
+      ${apagar?`<td>${S.f.apagar===i.id?`<button class="btn min perigo" data-a="apagar-imp" data-id="${i.id}">Confirmar exclusão</button>`:`<button class="btn min" data-a="pre-apagar" data-id="${i.id}">Excluir</button>`}</td>`:""}</tr>`).join("")}
+  </tbody></table></div>`;
+}
+
+/* ============ Leitura de arquivos ============ */
+function decodificar(buf){ let t=new TextDecoder("utf-8").decode(buf); if(t.includes(String.fromCharCode(0xFFFD))) t=new TextDecoder("windows-1252").decode(buf); return t.replace(/^﻿/,""); }
+const pad=n=>String(n).padStart(2,"0");
+function celula(v){ if(v instanceof Date){ if(isNaN(v)) return ""; const h=v.getHours()||v.getMinutes()?` ${pad(v.getHours())}:${pad(v.getMinutes())}`:""; return `${pad(v.getDate())}/${pad(v.getMonth()+1)}/${v.getFullYear()}${h}`; } if(typeof v==="number") return v; return String(v??"").trim(); }
+function abasDe(wb){ const o={}; wb.SheetNames.forEach(n=>{ const rows=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""}).map(r=>r.map(celula)).filter(r=>r.some(c=>c!==""&&c!==null)); if(rows.length) o[n]=rows; }); return o; }
+function tagOfx(b,n){ const m=b.match(new RegExp("<"+n+">([^<\\r\\n]*)","i")); return m?m[1].trim():""; }
+function ofxParaLinhas(t){
+  const out=[["Data","Valor","Tipo","Descrição","Documento","ID"]];
+  t.split(/<STMTTRN>/i).slice(1).forEach(b=>{ b=b.split(/<\/STMTTRN>/i)[0];
+    const d=tagOfx(b,"DTPOSTED"); const data=d.length>=8?`${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}`:d;
+    out.push([data,Number(tagOfx(b,"TRNAMT").replace(",","."))||0,tagOfx(b,"TRNTYPE"),tagOfx(b,"MEMO")||tagOfx(b,"NAME"),tagOfx(b,"CHECKNUM")||tagOfx(b,"REFNUM"),tagOfx(b,"FITID")]); });
+  return out;
+}
+async function lerArquivo(file){
+  const ext=(file.name.split(".").pop()||"").toLowerCase(), buf=await file.arrayBuffer();
+  if(ext==="ofx"||ext==="qfx") return {"Extrato":ofxParaLinhas(decodificar(buf))};
+  if(typeof XLSX==="undefined") throw new Error("O leitor de planilhas não carregou. Recarregue a página.");
+  if(ext==="csv"||ext==="txt"){ const t=decodificar(buf); const l1=t.split(/\r?\n/).find(x=>x.trim())||""; const fs=l1.split(";").length>=l1.split(",").length?";":",";
+    return abasDe(XLSX.read(t,{type:"string",FS:fs,raw:true})); }
+  if(["xlsx","xls","xlsm","ods"].includes(ext)) return abasDe(XLSX.read(buf,{type:"array",cellDates:true}));
+  if(ext==="pdf") throw new Error("PDF ainda não é lido. Exporte o mesmo relatório em Excel ou CSV.");
+  throw new Error("Formato não aceito. Use Excel (.xlsx/.xls), CSV ou OFX.");
+}
+function montarAba(I,nomeAba){
+  const rows=I.abas[nomeAba]; let best=0,score=-1;
+  rows.slice(0,20).forEach((r,i)=>{ const s=r.filter(c=>typeof c==="string"&&c&&!/^[\d.,\/\-: R$]+$/.test(c)).length; if(s>score){score=s;best=i;} });
+  const larg=Math.max(...rows.map(r=>r.length));
+  const cab=Array.from({length:larg},(_,i)=>String(rows[best][i]??"").trim()||`Coluna ${i+1}`);
+  I.aba=nomeAba; I.cab=cab; I.linhas=rows.slice(best+1);
+  I.fora=new Set(cab.map((c,i)=>LGPD.test(c)?i:-1).filter(i=>i>=0));
+  // período: menor e maior data encontradas
+  let ini="",fim="",n=0;
+  for(const r of I.linhas){ for(const c of r){ if(++n>40000) break; const s=String(c); let m=s.match(/(\d{2})\/(\d{2})\/(\d{4})/), iso="";
+      if(m) iso=`${m[3]}-${m[2]}-${m[1]}`; else if((m=s.match(/(\d{4})-(\d{2})-(\d{2})/))) iso=`${m[1]}-${m[2]}-${m[3]}`;
+      if(iso&&iso>="2015"&&iso<="2035"){ if(!ini||iso<ini) ini=iso; if(!fim||iso>fim) fim=iso; } } }
+  S.f.iIni=ini; S.f.iFim=fim;
+}
+async function receberArquivo(file){
+  if(!file) return;
+  S.imp={arquivo:file.name,erro:""}; render();
+  try{ const abas=await lerArquivo(file); const nomes=Object.keys(abas); if(!nomes.length) throw new Error("O arquivo está vazio.");
+    S.imp.abas=abas; const maior=nomes.sort((a,b)=>abas[b].length-abas[a].length)[0]; montarAba(S.imp,maior);
+  }catch(e){ S.imp={erro:e.message||"Não consegui ler o arquivo."}; }
+  render();
+}
+
+/* ---------- Equipe ---------- */
+function vEquipe(){
+  const f=S.f;
+  const linha=p=>{ const eu=p.id===S.me;
+    return `<tr><td><div class="pessoa"><span class="ini">${iniciais(p.id)}</span><span>${esc((p.nome||p.email)+(eu?" (você)":""))}</span></div></td>
+      <td>${esc(p.email)}</td>
+      <td>${eu?`<span class="pill p-acc">${esc(PAPEIS[p.papel].nome)}</span>`:`<select id="pa-${esc(p.id)}" data-a="papel" data-id="${esc(p.id)}" style="width:auto">
+        ${Object.entries(PAPEIS).map(([k,x])=>`<option value="${k}" ${p.papel===k?"selected":""}>${esc(x.nome)}</option>`).join("")}</select>`}</td>
+      <td>${eu?"":S.f.tirar===p.id?`<button class="btn min perigo" data-a="tirar" data-id="${esc(p.id)}">Confirmar</button>`:`<button class="btn min" data-a="pre-tirar" data-id="${esc(p.id)}">Tirar acesso</button>`}</td></tr>`; };
+  return `
+  <div class="topo"><div><h1>Equipe</h1><p>Quem pode entrar e o que cada pessoa vê.</p></div></div>
+  <div class="caixa pad sec"><h2>Convidar pessoa</h2>
+    <p class="meta">Depois de convidar, mande o endereço do sistema para a pessoa. Ela clica em <b>Primeiro acesso</b>, usa este e-mail e cria a senha dela. Só entra quem estiver convidado aqui.</p>
+    <div class="campos">
+      <label class="c" for="c-nome">Nome<input id="c-nome" type="text" data-f="cNome" value="${esc(f.cNome||"")}"></label>
+      <label class="c" for="c-email">E-mail<input id="c-email" type="email" data-f="cEmail" value="${esc(f.cEmail||"")}"></label>
+      <label class="c" for="c-papel">Papel<select id="c-papel" data-f="cPapel">${Object.entries(PAPEIS).map(([k,x])=>`<option value="${k}" ${(f.cPapel||"recepcao")===k?"selected":""}>${esc(x.nome)}</option>`).join("")}</select></label>
+    </div>
+    <div class="acoes"><button class="btn pri" data-a="convidar">Convidar</button></div></div>
+  ${S.convites.length?`<section class="sec"><h2>Convites esperando o primeiro acesso</h2><div class="caixa rolagem"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th></th></tr></thead><tbody>
+    ${S.convites.map(c=>`<tr><td>${esc(c.nome||"—")}</td><td>${esc(c.email)}</td><td>${esc(PAPEIS[c.papel]?.nome||c.papel)}</td><td><button class="btn min" data-a="cancelar-convite" data-id="${esc(c.email)}">Cancelar</button></td></tr>`).join("")}
+  </tbody></table></div></section>`:""}
+  <section class="sec"><h2>Quem já tem acesso</h2><div class="caixa rolagem"><table><thead><tr><th>Pessoa</th><th>E-mail</th><th>Papel</th><th></th></tr></thead><tbody>${S.perfis.map(linha).join("")}</tbody></table></div></section>
+  <section class="sec"><h2>O que cada papel vê</h2><div class="caixa rolagem"><table><thead><tr><th>Papel</th><th>Vê</th></tr></thead><tbody>
+    ${Object.values(PAPEIS).map(p=>`<tr><td><b style="font-weight:600">${esc(p.nome)}</b></td><td>${p.views.map(v=>esc(VIEWS[v])).join(" · ")}</td></tr>`).join("")}
+  </tbody></table></div></section>`;
+}
+
+/* ============ Salvar importação ============ */
+async function salvarImportacao(){
+  const I=S.imp; if(!I||!I.cab) return;
+  if(!I.linhas.length){ toast("O arquivo não tem linhas depois do cabeçalho."); return; }
+  S.ocupado=true; render();
+  let novoId=null;
+  try{
+    const keep=I.cab.map((_,i)=>i).filter(i=>!I.fora.has(i));
+    const rows=I.linhas.map(r=>keep.map(i=>{ const v=r[i]; return v===undefined||v===null?"":v; }));
+    const enc=new TextEncoder(), partes=[]; let atual=[], tam=0;
+    for(const r of rows){ const b=enc.encode(JSON.stringify(r)).length+2; if(tam+b>400000&&atual.length){ partes.push(atual); atual=[]; tam=0; } atual.push(r); tam+=b; }
+    if(atual.length) partes.push(atual);
+    const tipo=S.f.iTipo||Object.keys(TIPOS).find(k=>TIPOS[k].mods.some(m=>modsVisiveis().includes(m)));
+    const mods=TIPOS[tipo].mods.filter(m=>modsVisiveis().includes(m));
+    const {data,error}=await sb.from("importacoes").insert({tipo,modulos:mods,arquivo:I.arquivo,aba:I.aba,ini:S.f.iIni||null,fim:S.f.iFim||null,
+      linhas:rows.length,colunas:keep.map(i=>I.cab[i]),descartadas:[...I.fora].map(i=>I.cab[i]),partes:partes.length,por:S.me}).select("id").single();
+    if(error) throw error; novoId=data.id;
+    for(let i=0;i<partes.length;i++){ const r=await sb.from("importacao_linhas").insert({importacao_id:novoId,parte:i,linhas:partes[i]}); if(r.error) throw r.error; }
+    S.imp=null; S.f.iIni=S.f.iFim=""; toast(`Importado: ${rows.length} linhas.`);
+  }catch(e){ if(novoId) await sb.from("importacoes").delete().eq("id",novoId); toast("Não salvou: "+msgErro(e)); }
+  S.ocupado=false; await carregar("imps");
+}
+
+/* ============ Exportar em Excel ============ */
+async function exportar(){
+  if(typeof XLSX==="undefined"){ toast("O gerador de Excel não carregou. Recarregue a página."); return; }
+  S.ocupado=true; render();
+  try{
+    const wb=XLSX.utils.book_new();
+    const div=[["Data do fato","Módulo","O que não bate","Valor (R$)","Gravidade","Status","Detalhes","Justificativa","Registrada por","Registrada em","Resolvida por","Resolvida em"]]
+      .concat(S.divs.map(d=>[d.data||"",MODS[d.modulo]?.nome||d.modulo,d.tipo,Number(d.valor)||0,GRAV[gravidade(d.valor)],STATUS[d.status]||d.status,d.descricao||"",d.justificativa||"",nome(d.criadoPor),dataHoraBR(d.criadoEm),d.resolvidoPor?nome(d.resolvidoPor):"",d.resolvidoEm?dataHoraBR(d.resolvidoEm):""]));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(div),"Divergências");
+    const imp=[["Quando","Quem","Arquivo","Tipo","De","Até","Linhas","Colunas tiradas (LGPD)"]].concat(S.imps.map(i=>[dataHoraBR(i.em),nome(i.por),i.arquivo,TIPOS[i.tipo]?.nome||i.tipo,i.ini||"",i.fim||"",Number(i.linhas)||0,(i.descartadas||[]).join(", ")]));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(imp),"Importações");
+    const eq=[["Pessoa","E-mail","Papel"]].concat(S.perfis.map(p=>[p.nome||"",p.email,PAPEIS[p.papel]?.nome||p.papel]));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(eq),"Equipe");
+    const usados=new Set(["Divergências","Importações","Equipe"]);
+    for(const [n,i] of [...S.imps].reverse().entries()){
+      const {data,error}=await sb.from("importacao_linhas").select("parte,linhas").eq("importacao_id",i.id).order("parte"); if(error) throw error;
+      const linhas=[]; (data||[]).forEach(p=>(p.linhas||[]).forEach(r=>linhas.push(r)));
+      let nm=`${n+1} ${(TIPOS[i.tipo]?.nome||i.tipo).replace(/[\\\/\?\*\[\]:]/g,"")}`.slice(0,31); while(usados.has(nm)) nm=nm.slice(0,28)+"_"+n; usados.add(nm);
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([i.colunas||[]].concat(linhas)),nm);
+    }
+    const hoje=new Date(), pad2=n=>String(n).padStart(2,"0");
+    XLSX.writeFile(wb,`Naty Sena Origens - copia de seguranca - ${pad2(hoje.getDate())}-${pad2(hoje.getMonth()+1)}-${hoje.getFullYear()}.xlsx`);
+    toast("Excel baixado.");
+  }catch(e){ toast("Não consegui gerar o Excel: "+msgErro(e)); }
+  S.ocupado=false; render();
+}
+
+/* ============ Ações ============ */
+async function mudarDiv(id,campos,acao,texto){
+  const d=S.divs.find(x=>x.id===id); if(!d) return;
+  const h=[...(d.historico||[]),{acao,por:S.me,em:agora(),...(texto?{texto}:{})}];
+  const {error}=await sb.from("divergencias").update({...campos,status:acao,historico:h}).eq("id",id);
+  if(error) toast("Não salvou: "+msgErro(error)); else await carregar("divs");
+}
+function traduzErroLogin(e){
+  const m=msgErro(e);
+  if(/Invalid login credentials/i.test(m)) return "E-mail ou senha errados. Se é a sua primeira vez, clique em Primeiro acesso.";
+  if(/Database error|nao autorizado|not authorized/i.test(m)) return "Este e-mail não foi convidado. Peça para a gestora te cadastrar em Equipe.";
+  if(/already registered|already been registered/i.test(m)) return "Este e-mail já tem senha. Clique em \"Já tenho senha: entrar\".";
+  if(/Password should be at least|weak/i.test(m)) return "A senha precisa ter pelo menos 8 caracteres, misturando letras e números.";
+  if(/rate limit|too many/i.test(m)) return "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
+  if(/Email not confirmed/i.test(m)) return "Este e-mail ainda não foi confirmado. Avise a gestora.";
+  return m;
+}
+document.addEventListener("submit",async ev=>{
+  if(ev.target.id!=="f-entrar") return; ev.preventDefault();
+  const email=(document.getElementById("e-email").value||"").trim().toLowerCase(), senha=document.getElementById("e-senha").value||"";
+  if(!email||!senha){ S.erroEntrar="Preencha e-mail e senha."; render(); return; }
+  if(S.modoEntrar==="criar"&&senha.length<8){ S.erroEntrar="A senha precisa ter pelo menos 8 caracteres."; render(); return; }
+  S.ocupado=true; S.erroEntrar=""; render();
+  const r = S.modoEntrar==="criar" ? await sb.auth.signUp({email,password:senha}) : await sb.auth.signInWithPassword({email,password:senha});
+  S.ocupado=false;
+  if(r.error){ S.erroEntrar=traduzErroLogin(r.error); render(); return; }
+  if(S.modoEntrar==="criar"&&!r.data.session){ S.erroEntrar="Conta criada, mas falta confirmar o e-mail. Avise a gestora."; render(); }
+});
+document.addEventListener("click",async ev=>{
+  const b=ev.target.closest("[data-a]"); if(!b||b.tagName==="SELECT") return;
+  const a=b.dataset.a, id=b.dataset.id;
+  if(a==="ir-importar"){ const t=Object.keys(TIPOS).find(k=>TIPOS[k].mods.includes(b.dataset.mod)); if(t) S.f.iTipo=t; return; }
+  ev.preventDefault();
+  if(a==="modo-entrar"){ S.modoEntrar=S.modoEntrar==="criar"?"entrar":"criar"; S.erroEntrar=""; return render(); }
+  if(a==="sair"){ await sb.auth.signOut(); return; }
+  if(a==="exportar") return exportar();
+  if(a==="f-status"){ S.fStatus=b.dataset.v; return render(); }
+  if(a==="nova-div"){ S.novaDiv=!S.novaDiv; return render(); }
+  if(a==="justificar"){ S.justAberta=id; S.f.just=""; render(); const t=document.getElementById("j-"+id); t&&t.focus(); return; }
+  if(a==="cancelar-just"){ S.justAberta=null; return render(); }
+  if(a==="salvar-just"){ const t=(S.f.just||"").trim(); if(!t){ toast("Escreva a justificativa antes de salvar."); return; }
+    S.justAberta=null; await mudarDiv(id,{justificativa:t,justificado_por:S.me,justificado_em:agora()},"justificada",t); toast("Justificativa salva."); return; }
+  if(a==="resolver"){ await mudarDiv(id,{resolvido_por:S.me,resolvido_em:agora()},"resolvida"); toast("Marcada como resolvida."); return; }
+  if(a==="reabrir"){ await mudarDiv(id,{resolvido_por:null,resolvido_em:null},"aberta"); toast("Divergência reaberta."); return; }
+  if(a==="salvar-div"){
+    const f=S.f, mods=modsVisiveis(), mod=f.dMod||mods[0], tipo=MODS[mod].tipos.includes(f.dTipo)?f.dTipo:MODS[mod].tipos[0], v=Number(String(f.dValor||"").replace(",","."));
+    if(!isFinite(v)||v===0){ toast("Informe o valor da diferença."); return; }
+    const em=agora();
+    const {error}=await sb.from("divergencias").insert({modulo:mod,tipo,valor:v,data:f.dData||null,descricao:(f.dDesc||"").trim(),status:"aberta",origem:"manual",criado_por:S.me,historico:[{acao:"aberta",por:S.me,em}]});
+    if(error){ toast("Não salvou: "+msgErro(error)); return; }
+    S.novaDiv=false; Object.assign(S.f,{dValor:"",dData:"",dDesc:""}); S.fStatus="aberta"; toast("Divergência registrada."); await carregar("divs"); return;
+  }
+  if(a==="col"){ const i=Number(b.dataset.i); S.imp.fora.has(i)?S.imp.fora.delete(i):S.imp.fora.add(i); return render(); }
+  if(a==="limpar-imp"){ S.imp=null; return render(); }
+  if(a==="salvar-imp") return salvarImportacao();
+  if(a==="pre-apagar"){ S.f.apagar=id; return render(); }
+  if(a==="apagar-imp"){ S.f.apagar=null; const {error}=await sb.from("importacoes").delete().eq("id",id);
+    toast(error?"Não excluiu: "+msgErro(error):"Importação excluída."); return carregar("imps"); }
+  if(a==="convidar"){
+    const email=(S.f.cEmail||"").trim().toLowerCase(), nm=(S.f.cNome||"").trim(), pa=S.f.cPapel||"recepcao";
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast("Digite um e-mail válido."); return; }
+    if(S.perfis.some(p=>p.email===email)){ toast("Essa pessoa já tem acesso."); return; }
+    const {error}=await sb.from("convites").upsert({email,nome:nm||null,papel:pa});
+    if(error){ toast("Não convidou: "+msgErro(error)); return; }
+    Object.assign(S.f,{cEmail:"",cNome:""}); toast(`Convite salvo para ${email}.`); return carregar("convites");
+  }
+  if(a==="cancelar-convite"){ const {error}=await sb.from("convites").delete().eq("email",id); toast(error?"Não cancelou: "+msgErro(error):"Convite cancelado."); return carregar("convites"); }
+  if(a==="pre-tirar"){ S.f.tirar=id; return render(); }
+  if(a==="tirar"){ S.f.tirar=null; const {error}=await sb.from("perfis").delete().eq("id",id); toast(error?"Não tirou: "+msgErro(error):"Acesso retirado."); return carregar("perfis"); }
+});
+document.addEventListener("input",ev=>{ const k=ev.target.dataset&&ev.target.dataset.f; if(k) S.f[k]=ev.target.value; });
+document.addEventListener("change",async ev=>{
+  const el=ev.target, a=el.dataset&&el.dataset.a, k=el.dataset&&el.dataset.f;
+  if(k){ S.f[k]=el.value; if(k==="dMod"){ S.f.dTipo=""; render(); } return; }
+  if(el.id==="i-arq") return receberArquivo(el.files[0]);
+  if(a==="f-mod"){ S.fMod=el.value; return render(); }
+  if(a==="i-aba"){ montarAba(S.imp,el.value); return render(); }
+  if(a==="papel"){ const {error}=await sb.from("perfis").update({papel:el.value}).eq("id",el.dataset.id);
+    toast(error?"Não mudou: "+msgErro(error):`Papel salvo: ${PAPEIS[el.value].nome}.`); return carregar("perfis"); }
+});
+["dragover","dragleave","drop"].forEach(t=>document.addEventListener(t,ev=>{
+  const z=ev.target.closest&&ev.target.closest("#soltar"); if(!z) return; ev.preventDefault();
+  z.classList.toggle("sobre",t==="dragover"); if(t==="drop") receberArquivo(ev.dataTransfer.files[0]);
+}));
+iniciar();
+</script>
+</body>
+</html>
