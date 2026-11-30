@@ -238,6 +238,12 @@ table.fluxo .apagado{color:var(--line)}
 .ajuda{display:flex;flex-direction:column;gap:10px}.ajuda h2{font-size:1.05rem}.ajuda p{margin:0}
 .ajuda dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 22px;margin:4px 0 0}
 .ajuda dt{font-weight:600;font-size:13px}.ajuda dd{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+.quer{margin:0;font-size:13.5px;line-height:1.55}
+code{font-family:var(--f-num);font-size:12px;background:var(--sunk);padding:1px 5px;border-radius:4px;word-break:break-all}
+.neg{color:var(--bad)}
+.alerta-box{border-color:var(--bad);border-left:4px solid var(--bad)}
+.prob-dia h3{font-size:.95rem;margin-bottom:4px;text-transform:capitalize}.prob-dia ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.s-stone{background:#2f8f83}.s-sicoob{background:#c9962b}
 </style>
 </head>
 <body>
@@ -247,7 +253,7 @@ table.fluxo .apagado{color:var(--line)}
 "use strict";
 /* ============ Catálogos (da especificação) ============ */
 const MODS = {
-  cartoes:{nome:"Conciliação de cartões",curto:"Cartões",etapa:1,estado:"Próxima a ser ligada",
+  cartoes:{nome:"Conciliação de cartões",curto:"Cartões",etapa:1,estado:"Ligada",
     resumo:"Confere Trinks, Stone e Sicoob em três camadas, uma conferindo a outra.",
     camadas:[
       {cod:"1.1",tit:"Trinks × Stone",txt:"Cada venda em cartão no Trinks precisa ter a transação na Stone. Cruza data, valor, bandeira, crédito/débito e parcelas.",
@@ -304,7 +310,7 @@ const LGPD = /cliente|cpf|telefone|celular|e-?mail|endere[cç]|whats|nascimento|
 
 
 /* ============ Estado ============ */
-const S = {view:"painel",me:null,email:"",perfis:[],convites:[],imps:[],divs:[],vendas:[],rel:[],vp:{modo:"semana",ref:""},
+const S = {view:"painel",me:null,email:"",perfis:[],convites:[],imps:[],divs:[],vendas:[],receb:[],banco:[],versao:0,rel:[],vp:{modo:"semana",ref:""},
   f:{}, imp:null, fStatus:"aberta", fMod:"", novaDiv:false, justAberta:null, ocupado:false, modoEntrar:"entrar", erroEntrar:"", carregando:true, podeEscrever:true, semConexao:false};
 let sb=null, canal=null;
 
@@ -338,9 +344,13 @@ async function carregar(qual){
     if(!qual||qual==="perfis"){ const {data,error}=await sb.from("perfis").select("*").order("criado_em"); if(error) throw error; S.perfis=data||[]; }
     if((!qual||qual==="convites") && papel()==="gestora"){ const {data}=await sb.from("convites").select("*").order("criado_em"); S.convites=data||[]; }
     if(!qual||qual==="imps"){ const {data,error}=await sb.from("importacoes").select("id,tipo,arquivo,aba,ini,fim,linhas,colunas,descartadas,partes,por,em").order("em",{ascending:false}).limit(300); if(error) throw error; S.imps=(data||[]).map(mapImp); }
-    if(!qual||qual==="vendas"){ const {data,error}=await sb.from("vendas_dia").select("data,origem,forma,valor,qtd").gte("data",maisDias(hojeISO(),-430)).order("data").limit(20000); if(error) throw error; S.vendas=data||[]; }
+    const desde=maisDias(hojeISO(),-430);
+    if(!qual||qual==="vendas") S.vendas=await buscarTudo("vendas_dia","data,origem,forma,valor,qtd","data",desde,["data","origem","forma"]);
+    if(!qual||qual==="receb") S.receb=await buscarTudo("stone_receb","id,vencimento,venda,categoria,produto,bandeira,stone_id,parcelas,parcela,bruto,liquido","vencimento",desde,["vencimento","id"]);
+    if(!qual||qual==="banco") S.banco=await buscarTudo("banco_mov","id,data,valor,tipo,bandeira","data",desde,["data","id"]);
     if(!qual||qual==="divs"){ const {data,error}=await sb.from("divergencias").select("*").order("criado_em",{ascending:false}).limit(1000); if(error) throw error; S.divs=(data||[]).map(mapDiv); }
   }catch(e){ toast("Falha ao ler os dados: "+msgErro(e)); }
+  S.versao++;
   render();
 }
 async function entrouNaConta(sessao){
@@ -356,7 +366,7 @@ async function entrouNaConta(sessao){
   }
   lerHash(); render();
 }
-function saiuDaConta(){ S.me=null; S.perfis=[]; S.imps=[]; S.divs=[]; S.vendas=[]; S.rel=[]; S.convites=[]; S.carregando=false; if(canal){ sb.removeChannel(canal); canal=null; } render(); }
+function saiuDaConta(){ S.me=null; S.perfis=[]; S.imps=[]; S.divs=[]; S.vendas=[]; S.receb=[]; S.banco=[]; S.rel=[]; S.convites=[]; S.carregando=false; if(canal){ sb.removeChannel(canal); canal=null; } render(); }
 async function iniciar(){
   const cfg=window.CONFIG||{};
   if(!window.supabase||!cfg.SUPABASE_URL||/COLE/.test(cfg.SUPABASE_URL)){ telaSimples("Sistema ainda não configurado","Falta ligar o banco de dados (arquivo config.js)."); return; }
@@ -435,7 +445,7 @@ function conteudo(){
   const aviso = (S.semConexao?`<p class="aviso">Não consegui confirmar os dados com o servidor. O que aparece pode estar desatualizado; a página continua tentando.</p>`:"")
     + (!S.podeEscrever?`<p class="aviso">Seu acesso é só de leitura. Peça à gestora para compartilhar como <b>Colaborador</b>.</p>`:"");
   const v=S.view;
-  const corpo = v==="painel"?vPainel(): v==="vendas"?vVendas(): v==="importar"?vImportar(): v==="divergencias"?vDivergencias(): v==="equipe"?vEquipe(): vModulo(v);
+  const corpo = v==="painel"?vPainel(): v==="vendas"?vVendas(): v==="cartoes"?vCartoes(): v==="importar"?vImportar(): v==="divergencias"?vDivergencias(): v==="equipe"?vEquipe(): vModulo(v);
   return aviso+corpo;
 }
 
@@ -549,10 +559,23 @@ function vDivergencias(){
   ${lista.length?`<div class="divs">${lista.map(d=>cardDiv(d,false)).join("")}</div>`:`<div class="caixa vazio"><b>Nada por aqui</b><span>${S.fStatus==="aberta"?"Nenhuma divergência aberta neste filtro.":"Nenhuma divergência neste filtro."}</span></div>`}`;
 }
 
-/* ============ Vendas por dia (Trinks + GestãoClick) ============ */
+/* ============ Vendas por dia (Trinks + GestãoClick) e conferência Stone × Sicoob ============ */
 const FORMAS = [["credito","Crédito"],["debito","Débito"],["pix","Pix"],["dinheiro","Dinheiro"],["credito_cliente","Créd. cliente"],["outros","Outras"]];
-const ORIGENS = {trinks:{nome:"Trinks",tipo:"trinks_vendas",dica:"Relatório por data de pagamento, com todas as formas de pagamento. CSV ou Excel."},
-  gestaoclick:{nome:"GestãoClick",tipo:"gc_vendas",dica:"Relatório de vendas, em Excel."}};
+const ORIGENS = {
+  trinks:{nome:"Trinks",tipo:"trinks_vendas",selo:"T",
+    quer:"Relatório de pagamentos por <b>Data de Pagamento/Estorno</b>, com <b>todas</b> as formas de pagamento, exportado em <b>CSV</b>.",
+    exemplo:"20261130192538_…_relatorio.csv", serve:"Vendas do salão por forma de pagamento."},
+  gestaoclick:{nome:"GestãoClick",tipo:"gc_vendas",selo:"G",
+    quer:"<b>Relatório de vendas</b> do período, exportado em <b>Excel</b> (.xlsx).",
+    exemplo:"relatorio_vendas.xlsx", serve:"Vendas fora do salão (entram só no total do dia)."},
+  stone:{nome:"Stone",tipo:"stone_recebiveis",selo:"S",
+    quer:"Relatório de <b>Recebimentos</b> (não o de Vendas), exportado em <b>CSV</b>. O nome do arquivo começa com <b>recebimentos_</b>.",
+    exemplo:"recebimentos_2026-11-01_2026-11-30_….csv", serve:"O que a Stone diz que pagou em cada dia, venda por venda."},
+  sicoob:{nome:"Sicoob",tipo:"sicoob_extrato",selo:"$",
+    quer:"<b>Extrato da conta corrente em OFX</b>. O nome do arquivo começa com <b>extrato-conta-corrente-ofx</b>. PDF não serve.",
+    exemplo:"extrato-conta-corrente-ofx-unix_202611_….ofx", serve:"O que de fato caiu na conta: Stone, Pix e depósitos."}
+};
+const TOL = 1.00; // diferença até R$ 1,00 é arredondamento
 const semAcento = s => String(s??"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
 function numBR(v){ if(typeof v==="number") return v; let s=String(v??"").replace(/[R$\s ]/g,""); if(!s) return 0;
   if(s.includes(",")) s=s.replace(/\./g,"").replace(",","."); const n=Number(s); return isFinite(n)?n:0; }
@@ -566,9 +589,14 @@ const hojeISO = () => { const d=new Date(); return `${d.getFullYear()}-${pad(d.g
 function maisDias(iso,n){ const d=new Date(iso+"T12:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 const diaSemana = iso => ["dom","seg","ter","qua","qui","sex","sáb"][new Date(iso+"T12:00:00Z").getUTCDay()];
 const ddmm = iso => iso?`${iso.slice(8,10)}/${iso.slice(5,7)}`:"—";
+const BAND = {visa:"Visa",master:"Mastercard",elo:"Elo e outras"};
+function bandKey(t){ t=semAcento(t); return /master|maestro/.test(t)?"master":/visa/.test(t)?"visa":"elo"; }
+function prodKey(t){ t=semAcento(t); return t.startsWith("credito")?"cred":t.startsWith("debito")?"deb":"outro"; }
+const nomeTipo = k => { const [p,b]=k.split("_"); return `${p==="cred"?"Crédito":p==="deb"?"Débito":"Ajuste"} ${BAND[b]||b}`; };
 
 function somar(R,dia,forma,valor,conta){ const d=R.dias[dia]||(R.dias[dia]={}); const f=d[forma]||(d[forma]={valor:0,qtd:0}); f.valor+=valor; if(conta) f.qtd++; R.total+=valor; }
 function acharCab(rows,teste){ for(let i=0;i<Math.min(rows.length,40);i++){ const c=rows[i].map(x=>semAcento(x)); if(teste(c)) return i; } return -1; }
+function periodoDoNome(nome){ const m=String(nome).match(/(\d{4}-\d{2}-\d{2})_(\d{4}-\d{2}-\d{2})/); return m?[m[1],m[2]]:null; }
 
 function lerTrinks(rows){
   const h=acharCab(rows,c=>c.includes("forma de pagamento")&&c.includes("valor pago")); if(h<0) return null;
@@ -598,12 +626,58 @@ function lerGestaoClick(rows){
   }
   return R;
 }
+function lerStone(rows,nome){
+  const h=acharCab(rows,c=>c.includes("stone id")); if(h<0) return null;
+  const cab=rows[h].map(semAcento), col=n=>cab.indexOf(n);
+  if(col("data de vencimento")<0) return {erro:"Este é o relatório de Vendas da Stone. Para a conferência, mande o de Recebimentos (o nome do arquivo começa com recebimentos_)."};
+  const iVen=col("data de vencimento"), iVd=col("data da venda"), iCat=col("categoria"), iPr=col("produto"), iB=col("bandeira"), iId=col("stone id"),
+    iNp=col("qtd de parcelas"), iP=cab.findIndex(c=>c.includes("parcela")&&!c.includes("qtd")), iBr=col("valor bruto"), iL=col("valor liquido");
+  const R={origem:"stone",linhas:[],total:0,lancamentos:0,ini:"",fim:"",porProd:{},ajustes:0};
+  for(const r of rows.slice(h+1)){
+    const venc=isoDe(r[iVen]); if(!venc) continue;
+    const l={venc,venda:isoDe(r[iVd]),cat:String(r[iCat]??""),prod:String(r[iPr]??""),band:String(r[iB]??""),sid:String(r[iId]??""),
+      np:parseInt(r[iNp])||null,p:parseInt(r[iP])||null,bruto:r2(numBR(r[iBr])),liq:r2(numBR(r[iL]))};
+    R.linhas.push(l); R.total+=l.liq; R.lancamentos++;
+    const k=prodKey(l.prod); R.porProd[k]=(R.porProd[k]||0)+l.liq; if(semAcento(l.cat)!=="venda") R.ajustes++;
+  }
+  const ds=R.linhas.map(l=>l.venc).sort(), pn=periodoDoNome(nome);
+  R.ini=pn?pn[0]:ds[0]; R.fim=pn?pn[1]:ds[ds.length-1];
+  if(ds.length&&ds[0]<R.ini) R.ini=ds[0]; if(ds.length&&ds[ds.length-1]>R.fim) R.fim=ds[ds.length-1];
+  R.total=r2(R.total); return R;
+}
+function lerOfx(t){
+  const tag=(b,n)=>{ const m=b.match(new RegExp("<"+n+">([^<\\r\\n]*)","i")); return m?m[1].trim():""; };
+  const dt=s=>s&&s.length>=8?`${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6,8)}`:"";
+  const R={origem:"sicoob",linhas:[],total:0,lancamentos:0,saidas:0,ini:dt(tag(t,"DTSTART")),fim:dt(tag(t,"DTEND")),porTipo:{}};
+  t.split(/<STMTTRN>/i).slice(1).forEach(b=>{ b=b.split(/<\/STMTTRN>/i)[0];
+    const v=Number(tag(b,"TRNAMT").replace(",","."))||0, data=dt(tag(b,"DTPOSTED")); if(!data) return;
+    if(v<=0){ R.saidas++; return; }
+    const memo=tag(b,"MEMO"), nome=tag(b,"NAME"), m=semAcento(memo); let tipo="outro", band=null;
+    if(/stone/i.test(nome)&&/antecipa/.test(m)){ tipo="stone_cred"; band=bandKey(memo); }
+    else if(/stone/i.test(nome)){ tipo="stone_deb"; band=bandKey(memo); }
+    else if(/deposito em dinheiro|dep din/.test(m)) tipo="dinheiro";
+    else if(/pix/.test(m)&&/mesma tit/.test(m)) tipo="pix_propria";
+    else if(/pix/.test(m)) tipo="pix";
+    else if(/cobranca/.test(m)) tipo="boleto";
+    R.linhas.push({data,valor:r2(v),tipo,band,memo:memo.slice(0,80),fitid:tag(b,"FITID")});
+    R.total+=v; R.lancamentos++; R.porTipo[tipo]=(R.porTipo[tipo]||0)+v;
+  });
+  const ds=R.linhas.map(l=>l.data).sort(); if(!R.ini) R.ini=ds[0]; if(!R.fim) R.fim=ds[ds.length-1];
+  R.total=r2(R.total); return R;
+}
+const TIPO_BANCO = {stone_cred:"Stone · crédito",stone_deb:"Stone · débito",pix:"Pix recebidos",pix_propria:"Pix da própria empresa",dinheiro:"Depósitos em dinheiro",boleto:"Boletos recebidos",outro:"Outras entradas"};
 async function lerRelatorio(file){
   const R0={arquivo:file.name,id:Math.random().toString(36).slice(2)};
   try{
-    const abas=await lerArquivo(file); let R=null;
-    for(const rows of Object.values(abas)){ R=lerTrinks(rows)||lerGestaoClick(rows); if(R) break; }
-    if(!R) return {...R0,erro:"Não reconheci este arquivo como relatório do Trinks ou do GestãoClick. Extratos da Stone e do Sicoob vão em \"Outros arquivos\", mais abaixo."};
+    const ext=(file.name.split(".").pop()||"").toLowerCase();
+    if(ext==="pdf") return {...R0,erro:"PDF não dá para conferir. Do Sicoob, baixe o extrato em OFX; dos outros sistemas, em CSV ou Excel."};
+    let R=null;
+    if(ext==="ofx"||ext==="qfx"){ R=lerOfx(decodificar(await file.arrayBuffer())); if(!R.linhas.length) return {...R0,erro:"O extrato não tem nenhuma entrada de dinheiro no período."}; return {...R0,...R}; }
+    const abas=await lerArquivo(file);
+    for(const rows of Object.values(abas)){ R=lerTrinks(rows)||lerGestaoClick(rows)||lerStone(rows,file.name); if(R) break; }
+    if(!R) return {...R0,erro:"Não reconheci este arquivo. Veja nos quadros acima qual arquivo cada sistema precisa."};
+    if(R.erro) return {...R0,erro:R.erro};
+    if(R.origem==="stone"){ if(!R.linhas.length) return {...R0,erro:"O relatório de recebimentos está vazio."}; return {...R0,...R}; }
     const dias=Object.keys(R.dias).sort(); if(!dias.length) return {...R0,erro:"O relatório não tem nenhuma venda com data."};
     if(!R.ini||R.ini>dias[0]) R.ini=dias[0]; if(!R.fim||R.fim<dias[dias.length-1]) R.fim=dias[dias.length-1];
     R.total=r2(R.total); return {...R0,...R};
@@ -617,61 +691,184 @@ async function receberRelatorios(files){
 async function salvarRelatorio(id){
   const R=S.rel.find(x=>x.id===id); if(!R||R.erro) return;
   S.ocupado=true; render();
-  const linhas=[]; for(const [data,fs] of Object.entries(R.dias)) for(const [forma,x] of Object.entries(fs)) linhas.push({data,forma,valor:r2(x.valor),qtd:x.qtd});
-  const {error}=await sb.rpc("salvar_vendas",{p_origem:R.origem,p_ini:R.ini,p_fim:R.fim,p_arquivo:R.arquivo,p_lancamentos:R.lancamentos,p_linhas:linhas});
+  let res;
+  if(R.origem==="stone") res=await sb.rpc("salvar_recebiveis",{p_ini:R.ini,p_fim:R.fim,p_arquivo:R.arquivo,p_linhas:R.linhas});
+  else if(R.origem==="sicoob") res=await sb.rpc("salvar_extrato",{p_ini:R.ini,p_fim:R.fim,p_arquivo:R.arquivo,p_linhas:R.linhas});
+  else { const linhas=[]; for(const [data,fs] of Object.entries(R.dias)) for(const [forma,x] of Object.entries(fs)) linhas.push({data,forma,valor:r2(x.valor),qtd:x.qtd});
+    res=await sb.rpc("salvar_vendas",{p_origem:R.origem,p_ini:R.ini,p_fim:R.fim,p_arquivo:R.arquivo,p_lancamentos:R.lancamentos,p_linhas:linhas}); }
   S.ocupado=false;
-  if(error){ toast("Não salvou: "+msgErro(error)); render(); return; }
+  if(res.error){ toast("Não salvou: "+msgErro(res.error)); render(); return; }
   S.rel=S.rel.filter(x=>x.id!==id);
   toast(`${ORIGENS[R.origem].nome}: ${ddmm(R.ini)} a ${ddmm(R.fim)} salvo.`);
-  await carregar("imps"); await carregar("vendas");
+  await carregar("imps"); await carregar(R.origem==="stone"?"receb":R.origem==="sicoob"?"banco":"vendas");
 }
 function ultimoEnvio(origem){ return S.imps.filter(i=>i.tipo===ORIGENS[origem].tipo).sort((a,b)=>(b.fim||"").localeCompare(a.fim||""))[0]; }
+async function buscarTudo(tabela,cols,campo,desde,ordem){
+  let out=[]; for(let de=0;;de+=1000){ let q=sb.from(tabela).select(cols).gte(campo,desde); for(const o of ordem) q=q.order(o); const {data,error}=await q.range(de,de+999);
+    if(error) throw error; out=out.concat(data||[]); if(!data||data.length<1000) break; } return out; }
+
+/* ---------- Conferência (calculada na tela) ---------- */
+function cobre(tipo,d){ return S.imps.some(i=>i.tipo===tipo&&i.ini&&i.fim&&i.ini<=d&&i.fim>=d); }
+function conferencia(){
+  if(conferencia.cache&&conferencia.cache.v===S.versao) return conferencia.cache;
+  const esp={}, rec={}, vendasPor={}, porVenda={};
+  for(const r of S.receb){ const k=prodKey(r.produto)+"_"+bandKey(r.bandeira); const d=esp[r.vencimento]||(esp[r.vencimento]={});
+    const x=d[k]||(d[k]={valor:0,vendas:{}}); x.valor+=Number(r.liquido);
+    if(semAcento(r.categoria)==="venda"){ const key=r.stone_id||Math.random(); const v=x.vendas[key]||(x.vendas[key]={sid:r.stone_id,venda:r.venda,np:r.parcelas,liq:0}); v.liq+=Number(r.liquido);
+      if(r.venda){ const pv=porVenda[r.venda]||(porVenda[r.venda]={cartao:0,pagos:new Set()}); pv.cartao+=Number(r.bruto); pv.pagos.add(r.vencimento+"|"+k); } } }
+  for(const b of S.banco){ if(b.tipo!=="stone_cred"&&b.tipo!=="stone_deb") continue; const k=(b.tipo==="stone_cred"?"cred":"deb")+"_"+(b.bandeira||"elo");
+    const d=rec[b.data]||(rec[b.data]={}); d[k]=(d[k]||0)+Number(b.valor); }
+  const dias={};
+  for(const d of new Set([...Object.keys(esp),...Object.keys(rec)])){
+    const ok=cobre("stone_recebiveis",d)&&cobre("sicoob_extrato",d);
+    const L={data:d,conferivel:ok,cred:{esp:0,rec:0},deb:{esp:0,rec:0},problemas:[]};
+    for(const k of new Set([...Object.keys(esp[d]||{}),...Object.keys(rec[d]||{})])){
+      const e=(esp[d]?.[k]?.valor)||0, rv=(rec[d]?.[k])||0, p=k.split("_")[0];
+      if(L[p]){ L[p].esp+=e; L[p].rec+=rv; }
+      const dif=r2(e-rv);
+      if(ok&&Math.abs(dif)>TOL){ const vs=Object.values(esp[d]?.[k]?.vendas||{}).map(v=>({...v,liq:r2(v.liq)}));
+        let prov=vs.filter(v=>Math.abs(v.liq-dif)<=0.05);
+        if(!prov.length&&dif>0){ outer: for(let i=0;i<vs.length;i++) for(let j=i+1;j<vs.length;j++) if(Math.abs(vs[i].liq+vs[j].liq-dif)<=0.05){ prov=[vs[i],vs[j]]; break outer; } }
+        L.problemas.push({k,esp:r2(e),rec:r2(rv),dif,prov}); }
+    }
+    L.dif=r2(L.cred.esp+L.deb.esp-L.cred.rec-L.deb.rec); dias[d]=L;
+  }
+  const ruins=new Set(); Object.values(dias).forEach(L=>L.problemas.forEach(p=>ruins.add(L.data+"|"+p.k)));
+  return conferencia.cache={v:S.versao,dias,porVenda,ruins};
+}
+function statusDoDia(l){ // l = linha do fluxo diário (dia de venda)
+  const C=conferencia(), pv=C.porVenda[l.data], cartaoT=(l.f.credito||0)+(l.f.debito||0);
+  if(!l.tem) return null;
+  if(!cobre("stone_recebiveis",maisDias(l.data,1))&&!pv) return {cls:"p-neutra",txt:"Pendente",dica:"Falta o relatório de recebimentos da Stone deste período."};
+  if(!pv&&cartaoT<=TOL) return {cls:"p-neutra",txt:"Sem cartão",dica:"Nenhuma venda no cartão neste dia. Pix e dinheiro ainda não entram na conferência."};
+  const stone=pv?pv.cartao:0, probs=[];
+  if(stone<cartaoT-TOL) probs.push(`Cartão: Trinks ${brl(cartaoT)} e Stone só ${brl(stone)}`);
+  if(stone>cartaoT+l.gc+TOL) probs.push(`Cartão: Stone ${brl(stone)} passa do Trinks (${brl(cartaoT)}) + GestãoClick (${brl(l.gc)})`);
+  const pagos=pv?[...pv.pagos]:[]; const naoConf=pagos.filter(x=>!cobre("sicoob_extrato",x.split("|")[0]));
+  if(pagos.some(x=>C.ruins.has(x))) probs.push("Repasse: parte do cartão deste dia não chegou no Sicoob");
+  if(probs.length) return {cls:"p-aberta",txt:probs[0].startsWith("Repasse")?"⚠ Repasse":"⚠ Cartão",dica:probs.join(" · ")};
+  if(naoConf.length) return {cls:"p-neutra",txt:"Pendente",dica:"Falta o extrato do Sicoob do dia em que a Stone paga."};
+  return {cls:"p-resolvida",txt:"✓ Cartão ok",dica:"Cartões conferidos: Trinks × Stone e Stone × Sicoob. Pix e dinheiro ainda não entram na conferência."};
+}
 
 /* ---------- Tela: Enviar relatórios ---------- */
-function cardOrigem(k){
+function cardOrigem(k,i){
   const o=ORIGENS[k], u=ultimoEnvio(k);
   return `<div class="caixa origem">
-    <div class="origem-top"><span class="selo s-${k}">${k==="trinks"?"T":"G"}</span><div><h3>${o.nome}</h3><p class="meta">${esc(o.dica)}</p></div></div>
-    ${u?`<div class="origem-ult"><span class="pill p-resolvida">Enviado até ${ddmm(u.fim)}</span><span class="meta">${dataBR(u.ini)} a ${dataBR(u.fim)} · por ${esc(nome(u.por))} em ${dataHoraBR(u.em)}</span></div>`
-       :`<div class="origem-ult"><span class="pill p-neutra">Nenhum envio ainda</span></div>`}
+    <div class="origem-top"><span class="selo s-${k}">${o.selo}</span><div><span class="meta">Arquivo ${i}</span><h3>${o.nome}</h3></div>
+      ${u?`<span class="pill p-resolvida" style="margin-left:auto">Enviado até ${ddmm(u.fim)}</span>`:`<span class="pill p-neutra" style="margin-left:auto">Falta enviar</span>`}</div>
+    <p class="quer">${o.quer}</p>
+    <p class="meta">Exemplo de nome: <code>${esc(o.exemplo)}</code></p>
+    <p class="meta">Para que serve: ${esc(o.serve)}</p>
+    ${u?`<p class="meta">Último: ${dataBR(u.ini)} a ${dataBR(u.fim)}, por ${esc(nome(u.por))} em ${dataHoraBR(u.em)}</p>`:""}
   </div>`;
 }
 function cardRelatorio(R){
   if(R.erro) return `<div class="caixa rel rel-erro"><div class="rel-cab"><b>${esc(R.arquivo)}</b><button class="btn min" data-a="descartar-rel" data-id="${R.id}">Tirar</button></div><p class="erro">${esc(R.erro)}</p></div>`;
-  const o=ORIGENS[R.origem], dias=Object.keys(R.dias).length;
-  const bate=R.totalRel==null?null:Math.abs(R.totalRel-R.total)<0.02;
-  const formas={}; Object.values(R.dias).forEach(fs=>Object.entries(fs).forEach(([f,x])=>formas[f]=(formas[f]||0)+x.valor));
+  const o=ORIGENS[R.origem];
   const sobre=S.imps.filter(i=>i.tipo===o.tipo&&i.ini&&i.fim&&i.ini<=R.fim&&i.fim>=R.ini);
+  let num="", corpo="";
+  if(R.origem==="stone"){
+    num=`<div><dt>Pagamentos de</dt><dd class="num">${dataBR(R.ini)} a ${dataBR(R.fim)}</dd></div><div><dt>Parcelas</dt><dd class="num">${R.lancamentos}</dd></div>
+      <div><dt>Crédito (líquido)</dt><dd class="num">${brl(R.porProd.cred||0)}</dd></div><div><dt>Total a receber</dt><dd class="num forte">${brl(R.total)}</dd></div>`;
+    corpo=`<p class="meta">Débito: ${brl(R.porProd.deb||0)}${R.ajustes?` · ${R.ajustes} cancelamentos e ajustes da Stone já descontados`:""}. Número do cartão não é guardado.</p>`;
+  }else if(R.origem==="sicoob"){
+    num=`<div><dt>Período</dt><dd class="num">${dataBR(R.ini)} a ${dataBR(R.fim)}</dd></div><div><dt>Entradas</dt><dd class="num">${R.lancamentos}</dd></div>
+      <div><dt>Saídas</dt><dd class="num">${R.saidas} <small class="meta">(não guardadas)</small></dd></div><div><dt>Total que entrou</dt><dd class="num forte">${brl(R.total)}</dd></div>`;
+    corpo=`<div class="rel-formas">${Object.entries(TIPO_BANCO).filter(([k])=>R.porTipo[k]).map(([k,n])=>`<span>${n} <b class="num">${brl(R.porTipo[k])}</b></span>`).join("")}</div>
+      <p class="meta">Só as entradas de dinheiro são guardadas, sem o nome de quem pagou (LGPD).</p>`;
+  }else{
+    const dias=Object.keys(R.dias).length, bate=R.totalRel==null?null:Math.abs(R.totalRel-R.total)<0.02;
+    const formas={}; Object.values(R.dias).forEach(fs=>Object.entries(fs).forEach(([f,x])=>formas[f]=(formas[f]||0)+x.valor));
+    num=`<div><dt>Período</dt><dd class="num">${dataBR(R.ini)} a ${dataBR(R.fim)}</dd></div><div><dt>Dias com venda</dt><dd class="num">${dias}</dd></div>
+      <div><dt>Lançamentos</dt><dd class="num">${R.lancamentos}</dd></div><div><dt>Total</dt><dd class="num forte">${brl(R.total)}</dd></div>`;
+    corpo=`${bate===null?"":bate?`<p class="ok-linha">✓ Bate com o total impresso no relatório (${brl(R.totalRel)}).</p>`:`<p class="aviso">O total que eu somei (${brl(R.total)}) é diferente do total impresso no relatório (${brl(R.totalRel)}). Confira se o arquivo veio completo.</p>`}
+      ${R.origem==="trinks"?`<div class="rel-formas">${FORMAS.filter(([f])=>formas[f]).map(([f,n])=>`<span><i class="bola f-${f}"></i>${n} <b class="num">${brl(formas[f])}</b></span>`).join("")}</div>`
+        :`<p class="meta">O GestãoClick não informa a forma de pagamento: entra no total do dia.</p>`}
+      <p class="meta">Nomes de clientes não são guardados (LGPD): só o total de cada dia e forma de pagamento.</p>`;
+  }
   return `<div class="caixa rel">
-    <div class="rel-cab"><div class="origem-top"><span class="selo s-${R.origem}">${R.origem==="trinks"?"T":"G"}</span><div><h3>${o.nome}</h3><p class="meta">${esc(R.arquivo)}</p></div></div></div>
-    <dl class="rel-num">
-      <div><dt>Período</dt><dd class="num">${dataBR(R.ini)} a ${dataBR(R.fim)}</dd></div>
-      <div><dt>Dias com venda</dt><dd class="num">${dias}</dd></div>
-      <div><dt>Lançamentos</dt><dd class="num">${R.lancamentos}</dd></div>
-      <div><dt>Total</dt><dd class="num forte">${brl(R.total)}</dd></div>
-    </dl>
-    ${bate===null?"":bate?`<p class="ok-linha">✓ Bate com o total impresso no relatório (${brl(R.totalRel)}).</p>`:`<p class="aviso">O total que eu somei (${brl(R.total)}) é diferente do total impresso no relatório (${brl(R.totalRel)}). Confira se o arquivo veio completo.</p>`}
-    ${R.origem==="trinks"?`<div class="rel-formas">${FORMAS.filter(([f])=>formas[f]).map(([f,n])=>`<span><i class="bola f-${f}"></i>${n} <b class="num">${brl(formas[f])}</b></span>`).join("")}</div>`
-      :`<p class="meta">O GestãoClick não informa a forma de pagamento: entra no total do dia.</p>`}
+    <div class="rel-cab"><div class="origem-top"><span class="selo s-${R.origem}">${o.selo}</span><div><h3>${o.nome}</h3><p class="meta">${esc(R.arquivo)}</p></div></div></div>
+    <dl class="rel-num">${num}</dl>${corpo}
     ${sobre.length?`<p class="aviso">Já existe envio do ${o.nome} para parte desse período. Ao salvar, os dias de ${dataBR(R.ini)} a ${dataBR(R.fim)} são <b>substituídos</b> por este arquivo.</p>`:""}
-    <p class="meta">Nomes de clientes não são guardados (LGPD): só o total de cada dia e forma de pagamento.</p>
     <div class="acoes"><button class="btn pri" data-a="salvar-rel" data-id="${R.id}" ${S.ocupado?"disabled":""}>${S.ocupado?"Salvando…":"Salvar no sistema"}</button><button class="btn" data-a="descartar-rel" data-id="${R.id}">Descartar</button></div>
   </div>`;
 }
 function vImportar(){
   return `
-  <div class="topo"><div><h1>Enviar relatórios</h1><p>Toda semana, mande o relatório de vendas do Trinks e o do GestãoClick. O sistema soma os dois e monta as vendas de cada dia.</p></div>
+  <div class="topo"><div><h1>Enviar relatórios</h1><p>Toda semana, mande estes 4 arquivos do mesmo período. O sistema reconhece cada um sozinho, soma as vendas e confere o dinheiro.</p></div>
     <a class="btn" href="#vendas" style="text-decoration:none">Ver fluxo diário</a></div>
-  <ol class="passos"><li><b>1</b><span>Exporte a semana no Trinks e no GestãoClick</span></li><li><b>2</b><span>Arraste os dois arquivos aqui, juntos ou um de cada vez</span></li><li><b>3</b><span>Confira o resumo e clique em Salvar</span></li></ol>
-  <div class="origens">${cardOrigem("trinks")}${cardOrigem("gestaoclick")}</div>
+  <ol class="passos"><li><b>1</b><span>Baixe os 4 arquivos abaixo, todos da mesma semana</span></li><li><b>2</b><span>Arraste todos de uma vez no quadro roxo</span></li><li><b>3</b><span>Confira cada resumo e clique em Salvar</span></li></ol>
+  <section class="sec"><div class="sec-cab"><h2>Quais arquivos mandar</h2><span>o nome do arquivo ajuda a achar o certo</span></div>
+    <div class="origens">${["trinks","gestaoclick","stone","sicoob"].map((k,i)=>cardOrigem(k,i+1)).join("")}</div></section>
   ${S.podeEscrever&&P().importa?`<label class="soltar soltar-grande" id="soltar-rel" for="i-rel">
       <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-      <b>Arraste os relatórios aqui</b><span class="meta">ou clique para escolher · CSV ou Excel · o sistema reconhece sozinho se é do Trinks ou do GestãoClick</span></label>
-    <input id="i-rel" type="file" accept=".xlsx,.xls,.csv,.txt" multiple hidden>`:""}
+      <b>Arraste os arquivos aqui</b><span class="meta">ou clique para escolher · CSV, Excel ou OFX · pode mandar os 4 juntos</span></label>
+    <input id="i-rel" type="file" accept=".xlsx,.xls,.csv,.txt,.ofx,.qfx,.pdf" multiple hidden>`:""}
   ${S.rel.length?`<section class="sec"><div class="sec-cab"><h2>Confira antes de salvar</h2><span>${S.rel.length} arquivo${S.rel.length>1?"s":""}</span></div><div class="rels">${S.rel.map(cardRelatorio).join("")}</div></section>`:""}
-  <details class="caixa outros" ${S.imp?"open":""}><summary><b>Outros arquivos</b><span class="meta">Stone, Sicoob, taxas e demais relatórios (para os próximos módulos)</span></summary>
+  <details class="caixa outros" ${S.imp?"open":""}><summary><b>Outros arquivos</b><span class="meta">tabela de taxas, boletos, estoque e demais relatórios (para os próximos módulos)</span></summary>
     <div class="outros-corpo">${vImportarOutros()}</div></details>
   <section class="sec"><div class="sec-cab"><h2>Histórico de envios</h2><span>${impsVisiveis().length} arquivos</span></div>${tabelaImps(impsVisiveis(),papel()==="gestora")}</section>`;
+}
+
+/* ---------- Tela: Conciliação de cartões ---------- */
+function vCartoes(){
+  const p=periodoVendas(), C=conferencia();
+  const dias=Object.values(C.dias).filter(L=>L.data>=p.ini&&L.data<=p.fim).sort((a,b)=>a.data.localeCompare(b.data));
+  const conf=dias.filter(L=>L.conferivel);
+  const tot=conf.reduce((a,L)=>{ a.esp+=L.cred.esp+L.deb.esp; a.rec+=L.cred.rec+L.deb.rec; L.problemas.forEach(x=>{ if(x.dif>0) a.falta+=x.dif; else a.sobra-=x.dif; }); if(L.problemas.length) a.ruins++; return a; },{esp:0,rec:0,falta:0,sobra:0,ruins:0});
+  const probs=conf.flatMap(L=>L.problemas.map(x=>({...x,data:L.data})));
+  const jaReg=new Set(S.divs.map(d=>d.origem));
+  const novos=probs.filter(x=>!jaReg.has(`auto:repasse:${x.data}:${x.k}`));
+  const uS=ultimoEnvio("stone"), uB=ultimoEnvio("sicoob");
+  const cel=v=>v?`<td class="r num">${brl(v)}</td>`:`<td class="r num apagado">—</td>`;
+  const linhaProb=x=>`<li><b>${esc(nomeTipo(x.k))}</b>: a Stone diz que pagou ${brl(x.esp)} e caiu ${brl(x.rec)} no Sicoob. ${x.dif>0?`<b class="neg">Faltou ${brl(x.dif)}</b>`:`<b>Veio ${brl(-x.dif)} a mais</b>`}.
+    ${x.prov.length?`<br><span class="meta">Provável venda: ${x.prov.map(v=>`${dataBR(v.venda)}, ${v.np||1}x, líquido ${brl(v.liq)}, Stone ID <code>${esc(v.sid)}</code>`).join(" + ")}</span>`:""}</li>`;
+  return `
+  <div class="topo"><div><h1>Conciliação de cartões</h1><p>Confere se o que a Stone diz que pagou caiu de verdade no Sicoob, e se as vendas no cartão do Trinks estão na Stone.</p></div>
+    ${P().importa?`<a class="btn" href="#importar" style="text-decoration:none">Enviar relatórios</a>`:""}</div>
+  <div class="periodo">
+    <div class="seg" role="group" aria-label="Período"><button class="chip" data-a="vp-modo" data-v="semana" aria-pressed="${S.vp.modo==="semana"}">Semana</button><button class="chip" data-a="vp-modo" data-v="mes" aria-pressed="${S.vp.modo==="mes"}">Mês</button></div>
+    <div class="nav-per"><button class="btn min" data-a="vp-ant" aria-label="Período anterior">‹</button><b>${esc(tituloPeriodo(p))}</b><button class="btn min" data-a="vp-prox" aria-label="Próximo período">›</button></div>
+    <span class="meta">Stone enviada até <b>${uS?ddmm(uS.fim):"—"}</b> · Sicoob até <b>${uB?ddmm(uB.fim):"—"}</b></span>
+  </div>
+  <div class="kpis">
+    <div class="caixa kpi"><span class="rot">A Stone diz que pagou</span><span class="val">${brl(tot.esp)}</span><span class="sub">valor líquido, já sem a taxa</span></div>
+    <div class="caixa kpi"><span class="rot">Caiu no Sicoob</span><span class="val">${brl(tot.rec)}</span><span class="sub">créditos da Stone no extrato</span></div>
+    <div class="caixa kpi ${tot.falta>TOL?"alerta":""}"><span class="rot">Não chegou</span><span class="val">${brl(tot.falta)}</span><span class="sub">${tot.ruins} dia${tot.ruins===1?"":"s"} com diferença</span></div>
+    <div class="caixa kpi"><span class="rot">Dias conferidos</span><span class="val">${conf.length}</span><span class="sub">${dias.length-conf.length?`${dias.length-conf.length} esperando arquivo`:"todos com Stone e Sicoob"}</span></div>
+  </div>
+  ${probs.length?`<section class="caixa pad sec alerta-box"><div class="sec-cab"><h2>O que não bateu</h2>
+      ${novos.length&&P().justifica?`<button class="btn pri" data-a="registrar-difs" ${S.ocupado?"disabled":""}>Registrar ${novos.length} como divergência${novos.length>1?"s":""}</button>`:`<span class="meta">${probs.length===novos.length?"":"já registradas em Divergências"}</span>`}</div>
+    <p class="meta">Cada item abaixo é um pagamento que a Stone marca como <b>Pago</b>, mas o valor não apareceu no extrato do Sicoob naquele dia. Vale perguntar à Stone para qual conta esse dinheiro foi.</p>
+    ${conf.filter(L=>L.problemas.length).map(L=>`<div class="prob-dia"><h3>${diaSemana(L.data)} ${dataBR(L.data)}</h3><ul>${L.problemas.map(linhaProb).join("")}</ul></div>`).join("")}
+  </section>`:conf.length?`<p class="ok-linha">✓ Todos os pagamentos da Stone deste período caíram no Sicoob.</p>`:""}
+  <section class="sec"><div class="sec-cab"><h2>Pagamentos da Stone, dia a dia</h2><span>valores líquidos · dia em que o dinheiro cai</span></div>
+  ${dias.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia do pagamento</th><th class="r sep-l">Crédito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Débito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Diferença</th><th>Situação</th></tr></thead><tbody>
+    ${dias.map(L=>`<tr><td class="num"><span class="dsem">${diaSemana(L.data)}</span> ${ddmm(L.data)}</td>${cel(L.cred.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.cred.rec)}${cel(L.deb.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.deb.rec)}
+      <td class="r num sep-l ${Math.abs(L.dif)>TOL?"neg forte":""}">${Math.abs(L.dif)>TOL?brl(L.dif):"—"}</td>
+      <td>${!L.conferivel?`<span class="pill p-neutra" title="Falta o arquivo da Stone ou do Sicoob deste dia">Pendente</span>`:L.problemas.length?`<span class="pill p-aberta">⚠ Não chegou tudo</span>`:`<span class="pill p-resolvida">✓ Caiu certo</span>`}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="caixa vazio"><b>Nenhum pagamento da Stone neste período</b><span>Envie o relatório de Recebimentos da Stone e o extrato OFX do Sicoob.</span></div>`}
+  </section>
+  <section class="caixa pad ajuda"><h2>Como funciona</h2><dl>
+    <div><dt>A Stone diz que pagou</dt><dd>Soma do relatório de Recebimentos da Stone: o valor líquido (já sem a taxa) que ela informa como pago em cada dia, já descontando cancelamentos.</dd></div>
+    <div><dt>Caiu no Sicoob</dt><dd>Entradas com o nome Stone no extrato OFX do Sicoob, no mesmo dia, separadas por crédito e débito e por bandeira.</dd></div>
+    <div><dt>Diferença</dt><dd>Até R$ 1,00 é arredondamento e não conta. Acima disso, o sistema procura qual venda tem exatamente o valor que faltou.</dd></div>
+    <div><dt>Pix e dinheiro</dt><dd>Ainda não entram aqui. O Pix da maquininha fica na conta da Stone; o dinheiro vai ser conferido com as fotos dos comprovantes.</dd></div>
+  </dl></section>`;
+}
+async function registrarDiferencas(){
+  const C=conferencia(), jaReg=new Set(S.divs.map(d=>d.origem)), em=agora(), novos=[];
+  Object.values(C.dias).filter(L=>L.conferivel).forEach(L=>L.problemas.forEach(x=>{ const origem=`auto:repasse:${L.data}:${x.k}`; if(jaReg.has(origem)) return;
+    novos.push({modulo:"cartoes",tipo:x.dif>0?(x.rec?"Repasse a menos":"Repasse faltando"):"Diferença de valor",valor:x.dif,data:L.data,
+      descricao:`${nomeTipo(x.k)}: Stone informa ${brl(x.esp)} pago em ${dataBR(L.data)}, Sicoob recebeu ${brl(x.rec)}.`+(x.prov.length?` Provável venda: ${x.prov.map(v=>`${dataBR(v.venda)} ${v.np||1}x líquido ${brl(v.liq)} (Stone ID ${v.sid})`).join(" + ")}.`:""),
+      status:"aberta",origem,criado_por:S.me,historico:[{acao:"aberta",por:S.me,em}]}); }));
+  if(!novos.length){ toast("Nada novo para registrar."); return; }
+  S.ocupado=true; render();
+  const {error}=await sb.from("divergencias").insert(novos);
+  S.ocupado=false;
+  if(error){ toast("Não registrou: "+msgErro(error)); render(); return; }
+  toast(`${novos.length} divergência${novos.length>1?"s":""} registrada${novos.length>1?"s":""}.`); await carregar("divs");
 }
 
 /* ---------- Tela: Fluxo diário ---------- */
@@ -706,7 +903,7 @@ function vVendas(){
   <div class="periodo">
     <div class="seg" role="group" aria-label="Período"><button class="chip" data-a="vp-modo" data-v="semana" aria-pressed="${S.vp.modo==="semana"}">Semana</button><button class="chip" data-a="vp-modo" data-v="mes" aria-pressed="${S.vp.modo==="mes"}">Mês</button></div>
     <div class="nav-per"><button class="btn min" data-a="vp-ant" aria-label="Período anterior">‹</button><b>${esc(tituloPeriodo(p))}</b><button class="btn min" data-a="vp-prox" aria-label="Próximo período">›</button></div>
-    <span class="meta">Trinks enviado até <b>${uT?ddmm(uT.fim):"—"}</b> · GestãoClick até <b>${uG?ddmm(uG.fim):"—"}</b></span>
+    <span class="meta">Trinks enviado até <b>${uT?ddmm(uT.fim):"—"}</b> · GestãoClick até <b>${uG?ddmm(uG.fim):"—"}</b> · Stone até <b>${ultimoEnvio("stone")?ddmm(ultimoEnvio("stone").fim):"—"}</b> · Sicoob até <b>${ultimoEnvio("sicoob")?ddmm(ultimoEnvio("sicoob").fim):"—"}</b></span>
   </div>
   <div class="kpis">
     <div class="caixa kpi"><span class="rot">Vendido no período</span><span class="val">${brl(tot.total)}</span><span class="sub">Trinks + GestãoClick · ${diasCom} dia${diasCom===1?"":"s"} com venda</span></div>
@@ -727,15 +924,16 @@ function vVendas(){
       <div><dt>Crédito, Débito, Pix e Dinheiro</dt><dd>Quanto do Trinks foi pago em cada forma de pagamento.</dd></div>
       <div><dt>Créd. cliente</dt><dd>Crédito pré-pago da cliente movimentado no Trinks. Pode aparecer negativo.</dd></div>
       <div><dt>Total do dia</dt><dd>Trinks + GestãoClick naquele dia.</dd></div>
-      <div><dt>Conferência</dt><dd>Fica <b>Pendente</b> até chegarem os extratos. Depois vai comparar o total do dia com o que entrou: Stone, Pix e depósitos no Sicoob.</dd></div>
+      <div><dt>Conferência</dt><dd><b>✓ Cartão ok</b>: as vendas no cartão do Trinks estão na Stone e o que a Stone pagou caiu no Sicoob. <b>⚠ Cartão</b>: o cartão do Trinks não bate com a Stone. <b>⚠ Repasse</b>: parte do dinheiro desse dia não chegou no Sicoob (detalhes em Cartões). <b>Pendente</b>: falta arquivo. Passe o mouse para ver o motivo. Pix e dinheiro entram depois.</dd></div>
     </dl>
   </section>
+  ${S.vendas.length?`<p class="meta">Diferenças no cartão aparecem com detalhes em <a href="#cartoes">Cartões</a>.</p>`:""}
   <section class="sec"><div class="sec-cab"><h2>Dia a dia</h2><span>formas de pagamento do Trinks · GestãoClick sem forma</span></div>
   ${S.vendas.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia</th>${colsF.map(([,n])=>`<th class="r">${n}</th>`).join("")}<th class="r sep-l">Trinks</th><th class="r">GestãoClick</th><th class="r sep-l">Total do dia</th><th>Conferência</th></tr></thead>
     <tbody>${linhas.map(l=>`<tr class="${l.tem?"":"vazio-dia"}"><td class="num"><span class="dsem">${diaSemana(l.data)}</span> ${ddmm(l.data)}</td>
       ${colsF.map(([f])=>cel(l.f[f])).join("")}<td class="r num sep-l">${l.trinks?brl(l.trinks):"—"}</td>${cel(l.gc)}
       <td class="r num sep-l forte">${l.tem?brl(l.total):"—"}</td>
-      <td>${l.tem?`<span class="pill p-neutra" title="A conferência liga quando chegarem os extratos da Stone e do Sicoob">Pendente</span>`:`<span class="meta">sem vendas</span>`}</td></tr>`).join("")}</tbody>
+      <td>${l.tem?(st=>`<span class="pill ${st.cls}" title="${esc(st.dica)}">${st.txt}</span>`)(statusDoDia(l)):`<span class="meta">sem vendas</span>`}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td>Total</td>${colsF.map(([f])=>`<td class="r num">${brl(porForma[f]||0)}</td>`).join("")}<td class="r num sep-l">${brl(tot.trinks)}</td><td class="r num">${brl(tot.gestaoclick)}</td><td class="r num sep-l">${brl(tot.total)}</td><td></td></tr></tfoot>
   </table></div>
 `
@@ -747,7 +945,7 @@ function vVendas(){
 function vImportarOutros(){
   const mods=modsVisiveis();
   const tipos=Object.entries(TIPOS).filter(([,t])=>t.mods.some(m=>mods.includes(m)));
-  const I=S.imp, tipoSel=S.f.iTipo||(tipos.find(([k])=>!["trinks_vendas","gc_vendas"].includes(k))||tipos[0])[0];
+  const I=S.imp, tipoSel=S.f.iTipo||(tipos.find(([k])=>!["trinks_vendas","gc_vendas","stone_recebiveis","sicoob_extrato"].includes(k))||tipos[0])[0];
   let previa="";
   if(I&&I.cab){
     const keep=I.cab.map((_,i)=>i).filter(i=>!I.fora.has(i));
@@ -766,7 +964,7 @@ function vImportarOutros(){
     </div>`;
   }
   return `${S.podeEscrever?`<div class="sec">
-    <label class="c" for="i-tipo">Que arquivo é este?<select id="i-tipo" data-f="iTipo">${tipos.filter(([k])=>!["trinks_vendas","gc_vendas"].includes(k)).map(([k,t])=>`<option value="${k}" ${tipoSel===k?"selected":""}>${esc(t.nome)}</option>`).join("")}</select></label>
+    <label class="c" for="i-tipo">Que arquivo é este?<select id="i-tipo" data-f="iTipo">${tipos.filter(([k])=>!["trinks_vendas","gc_vendas","stone_recebiveis","sicoob_extrato"].includes(k)).map(([k,t])=>`<option value="${k}" ${tipoSel===k?"selected":""}>${esc(t.nome)}</option>`).join("")}</select></label>
     ${I&&I.cab?"":`<label class="soltar" id="soltar" for="i-arq"><b>Arraste o arquivo aqui ou clique para escolher</b><span class="meta">${I&&I.erro?esc(I.erro):"Excel, CSV ou extrato OFX. Você confere as colunas antes de salvar."}</span></label>
     <input id="i-arq" type="file" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,.ofx,.qfx" hidden>`}
   </div>`:""}
@@ -892,10 +1090,12 @@ async function exportar(){
     const vd={}; S.vendas.forEach(v=>{ const d=vd[v.data]||(vd[v.data]={}); const k=v.origem==="trinks"?v.forma:"gc"; d[k]=(d[k]||0)+Number(v.valor); });
     const ven=[["Data",...FORMAS.map(f=>f[1]),"Trinks","GestãoClick","Total do dia"]].concat(Object.keys(vd).sort().map(d=>{ const x=vd[d], tr=FORMAS.reduce((a,[f])=>a+(x[f]||0),0); return [dataBR(d),...FORMAS.map(([f])=>r2(x[f]||0)),r2(tr),r2(x.gc||0),r2(tr+(x.gc||0))]; }));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(ven),"Vendas por dia");
+    const C=conferencia(), sx=[["Dia do pagamento","Crédito Stone","Crédito no Sicoob","Débito Stone","Débito no Sicoob","Diferença","Situação"]].concat(Object.values(C.dias).sort((a,b)=>a.data.localeCompare(b.data)).map(L=>[dataBR(L.data),r2(L.cred.esp),r2(L.cred.rec),r2(L.deb.esp),r2(L.deb.rec),L.dif,!L.conferivel?"Pendente":L.problemas.length?"Não chegou tudo":"Caiu certo"]));
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sx),"Stone x Sicoob");
     const eq=[["Pessoa","E-mail","Papel"]].concat(S.perfis.map(p=>[p.nome||"",p.email,PAPEIS[p.papel]?.nome||p.papel]));
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(eq),"Equipe");
-    const usados=new Set(["Divergências","Importações","Equipe","Vendas por dia"]);
-    for(const [n,i] of [...S.imps].filter(i=>!["trinks_vendas","gc_vendas"].includes(i.tipo)||i.partes>0).reverse().entries()){
+    const usados=new Set(["Divergências","Importações","Equipe","Vendas por dia","Stone x Sicoob"]);
+    for(const [n,i] of [...S.imps].filter(i=>i.partes>0).reverse().entries()){
       const {data,error}=await sb.from("importacao_linhas").select("parte,linhas").eq("importacao_id",i.id).order("parte"); if(error) throw error;
       const linhas=[]; (data||[]).forEach(p=>(p.linhas||[]).forEach(r=>linhas.push(r)));
       let nm=`${n+1} ${(TIPOS[i.tipo]?.nome||i.tipo).replace(/[\\\/\?\*\[\]:]/g,"")}`.slice(0,31); while(usados.has(nm)) nm=nm.slice(0,28)+"_"+n; usados.add(nm);
@@ -960,6 +1160,7 @@ document.addEventListener("click",async ev=>{
     if(error){ toast("Não salvou: "+msgErro(error)); return; }
     S.novaDiv=false; Object.assign(S.f,{dValor:"",dData:"",dDesc:""}); S.fStatus="aberta"; toast("Divergência registrada."); await carregar("divs"); return;
   }
+  if(a==="registrar-difs") return registrarDiferencas();
   if(a==="descartar-rel"){ S.rel=S.rel.filter(x=>x.id!==id); return render(); }
   if(a==="salvar-rel") return salvarRelatorio(id);
   if(a==="vp-modo"){ S.vp.modo=b.dataset.v; return render(); }
