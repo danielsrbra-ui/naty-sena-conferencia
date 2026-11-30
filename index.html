@@ -244,6 +244,10 @@ code{font-family:var(--f-num);font-size:12px;background:var(--sunk);padding:1px 
 .alerta-box{border-color:var(--bad);border-left:4px solid var(--bad)}
 .prob-dia h3{font-size:.95rem;margin-bottom:4px;text-transform:capitalize}.prob-dia ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
 .s-stone{background:#2f8f83}.s-sicoob{background:#c9962b}
+.dois{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start}
+.titulo-sec{font-size:1.35rem;margin-top:10px}
+.lista-prob{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
+.acoes-linha{white-space:nowrap;display:flex;gap:6px}
 </style>
 </head>
 <body>
@@ -310,7 +314,7 @@ const LGPD = /cliente|cpf|telefone|celular|e-?mail|endere[cç]|whats|nascimento|
 
 
 /* ============ Estado ============ */
-const S = {view:"painel",me:null,email:"",perfis:[],convites:[],imps:[],divs:[],vendas:[],receb:[],banco:[],versao:0,rel:[],vp:{modo:"semana",ref:""},
+const S = {view:"painel",me:null,email:"",perfis:[],convites:[],imps:[],divs:[],vendas:[],receb:[],banco:[],depositos:[],cofre:[],depArq:null,versao:0,rel:[],vp:{modo:"semana",ref:""},
   f:{}, imp:null, fStatus:"aberta", fMod:"", novaDiv:false, justAberta:null, ocupado:false, modoEntrar:"entrar", erroEntrar:"", carregando:true, podeEscrever:true, semConexao:false};
 let sb=null, canal=null;
 
@@ -347,6 +351,9 @@ async function carregar(qual){
     const desde=maisDias(hojeISO(),-430);
     if(!qual||qual==="vendas") S.vendas=await buscarTudo("vendas_dia","data,origem,forma,valor,qtd","data",desde,["data","origem","forma"]);
     if(!qual||qual==="receb") S.receb=await buscarTudo("stone_receb","id,vencimento,venda,categoria,produto,bandeira,stone_id,parcelas,parcela,bruto,liquido","vencimento",desde,["vencimento","id"]);
+    if((!qual||qual==="caixa")&&modsVisiveis().includes("caixa")){
+      const a=await sb.from("depositos").select("id,data,valor,arquivo,obs,criado_por,criado_em").gte("data",desde).order("data").limit(5000); if(a.error) throw a.error; S.depositos=a.data||[];
+      const b=await sb.from("cofre").select("id,data,valor,obs,criado_por,criado_em").gte("data",desde).order("data").limit(5000); if(b.error) throw b.error; S.cofre=b.data||[]; }
     if(!qual||qual==="banco") S.banco=await buscarTudo("banco_mov","id,data,valor,tipo,bandeira","data",desde,["data","id"]);
     if(!qual||qual==="divs"){ const {data,error}=await sb.from("divergencias").select("*").order("criado_em",{ascending:false}).limit(1000); if(error) throw error; S.divs=(data||[]).map(mapDiv); }
   }catch(e){ toast("Falha ao ler os dados: "+msgErro(e)); }
@@ -366,7 +373,7 @@ async function entrouNaConta(sessao){
   }
   lerHash(); render();
 }
-function saiuDaConta(){ S.me=null; S.perfis=[]; S.imps=[]; S.divs=[]; S.vendas=[]; S.receb=[]; S.banco=[]; S.rel=[]; S.convites=[]; S.carregando=false; if(canal){ sb.removeChannel(canal); canal=null; } render(); }
+function saiuDaConta(){ S.me=null; S.perfis=[]; S.imps=[]; S.divs=[]; S.vendas=[]; S.receb=[]; S.banco=[]; S.depositos=[]; S.cofre=[]; S.depArq=null; S.rel=[]; S.convites=[]; S.carregando=false; if(canal){ sb.removeChannel(canal); canal=null; } render(); }
 async function iniciar(){
   const cfg=window.CONFIG||{};
   if(!window.supabase||!cfg.SUPABASE_URL||/COLE/.test(cfg.SUPABASE_URL)){ telaSimples("Sistema ainda não configurado","Falta ligar o banco de dados (arquivo config.js)."); return; }
@@ -445,7 +452,7 @@ function conteudo(){
   const aviso = (S.semConexao?`<p class="aviso">Não consegui confirmar os dados com o servidor. O que aparece pode estar desatualizado; a página continua tentando.</p>`:"")
     + (!S.podeEscrever?`<p class="aviso">Seu acesso é só de leitura. Peça à gestora para compartilhar como <b>Colaborador</b>.</p>`:"");
   const v=S.view;
-  const corpo = v==="painel"?vPainel(): v==="vendas"?vVendas(): v==="cartoes"?vCartoes(): v==="importar"?vImportar(): v==="divergencias"?vDivergencias(): v==="equipe"?vEquipe(): vModulo(v);
+  const corpo = v==="painel"?vPainel(): v==="vendas"?vVendas(): v==="cartoes"?vCartoes(): v==="caixa"?vCaixa(): v==="importar"?vImportar(): v==="divergencias"?vDivergencias(): v==="equipe"?vEquipe(): vModulo(v);
   return aviso+corpo;
 }
 
@@ -733,8 +740,8 @@ function conferencia(){
     }
     L.dif=r2(L.cred.esp+L.deb.esp-L.cred.rec-L.deb.rec); dias[d]=L;
   }
-  const ruins=new Set(); Object.values(dias).forEach(L=>L.problemas.forEach(p=>ruins.add(L.data+"|"+p.k)));
-  return conferencia.cache={v:S.versao,dias,porVenda,ruins};
+  const ruins=new Set(), diasRuins=new Set(); Object.values(dias).forEach(L=>L.problemas.forEach(p=>{ if(p.prov.length) p.prov.forEach(v=>v.venda&&diasRuins.add(v.venda)); else ruins.add(L.data+"|"+p.k); }));
+  return conferencia.cache={v:S.versao,dias,porVenda,ruins,diasRuins};
 }
 function statusDoDia(l){ // l = linha do fluxo diário (dia de venda)
   const C=conferencia(), pv=C.porVenda[l.data], cartaoT=(l.f.credito||0)+(l.f.debito||0);
@@ -745,7 +752,8 @@ function statusDoDia(l){ // l = linha do fluxo diário (dia de venda)
   if(stone<cartaoT-TOL) probs.push(`Cartão: Trinks ${brl(cartaoT)} e Stone só ${brl(stone)}`);
   if(stone>cartaoT+l.gc+TOL) probs.push(`Cartão: Stone ${brl(stone)} passa do Trinks (${brl(cartaoT)}) + GestãoClick (${brl(l.gc)})`);
   const pagos=pv?[...pv.pagos]:[]; const naoConf=pagos.filter(x=>!cobre("sicoob_extrato",x.split("|")[0]));
-  if(pagos.some(x=>C.ruins.has(x))) probs.push("Repasse: parte do cartão deste dia não chegou no Sicoob");
+  if(C.diasRuins.has(l.data)) probs.push("Repasse: uma venda no cartão deste dia não chegou no Sicoob (veja em Cartões)");
+  else if(pagos.some(x=>C.ruins.has(x))) probs.push("Repasse: faltou dinheiro no dia em que a Stone pagou as vendas deste dia; pode ser deste dia ou de outro (veja em Cartões)");
   if(probs.length) return {cls:"p-aberta",txt:probs[0].startsWith("Repasse")?"⚠ Repasse":"⚠ Cartão",dica:probs.join(" · ")};
   if(naoConf.length) return {cls:"p-neutra",txt:"Pendente",dica:"Falta o extrato do Sicoob do dia em que a Stone paga."};
   return {cls:"p-resolvida",txt:"✓ Cartão ok",dica:"Cartões conferidos: Trinks × Stone e Stone × Sicoob. Pix e dinheiro ainda não entram na conferência."};
@@ -869,6 +877,149 @@ async function registrarDiferencas(){
   S.ocupado=false;
   if(error){ toast("Não registrou: "+msgErro(error)); render(); return; }
   toast(`${novos.length} divergência${novos.length>1?"s":""} registrada${novos.length>1?"s":""}.`); await carregar("divs");
+}
+
+
+/* ---------- Tela: Caixa e sangrias ---------- */
+function casarDepositos(){
+  if(casarDepositos.cache&&casarDepositos.cache.v===S.versao) return casarDepositos.cache;
+  const banco=S.banco.filter(b=>b.tipo==="dinheiro").map(b=>({...b,valor:Number(b.valor),usado:false})).sort((a,b)=>a.data.localeCompare(b.data));
+  const res={};
+  [...S.depositos].sort((a,b)=>a.data.localeCompare(b.data)).forEach(d=>{
+    const v=Number(d.valor), lim=maisDias(d.data,3), ant=maisDias(d.data,-1);
+    const b=banco.find(x=>!x.usado&&Math.abs(x.valor-v)<0.01&&x.data>=ant&&x.data<=lim);
+    if(b){ b.usado=true; res[d.id]={ok:true,data:b.data}; }
+    else res[d.id]={ok:false,coberto:cobre("sicoob_extrato",d.data)&&cobre("sicoob_extrato",lim)};
+  });
+  return casarDepositos.cache={v:S.versao,res,semComp:banco.filter(b=>!b.usado)};
+}
+function cofreEm(d){ return [...S.cofre].filter(c=>c.data<=d).sort((a,b)=>(a.data+a.criado_em).localeCompare(b.data+b.criado_em)).pop(); }
+function vCaixa(){
+  const f=S.f, audita=confere(), M=casarDepositos();
+  const podeApagar=d=>papel()==="gestora"||(d.criado_por===S.me&&Date.now()-new Date(d.criado_em).getTime()<864e5);
+  const sit=d=>{ const r=M.res[d.id]; if(!audita) return "";
+    return r&&r.ok?`<span class="pill p-resolvida">✓ Caiu no Sicoob em ${ddmm(r.data)}</span>`:r&&r.coberto?`<span class="pill p-aberta">⚠ Não achei no extrato</span>`:`<span class="pill p-neutra" title="Falta o extrato do Sicoob desses dias">Pendente</span>`; };
+  const formDep=`<div class="caixa pad sec">
+    <h2>Registrar depósito</h2>
+    <p class="meta">Depositou o dinheiro das vendas? Tire uma foto do comprovante e registre aqui.</p>
+    <div class="campos">
+      <label class="c" for="dp-data">Data do depósito<input id="dp-data" type="date" data-f="dpData" value="${esc(f.dpData||hojeISO())}"></label>
+      <label class="c" for="dp-valor">Valor depositado (R$)<input id="dp-valor" type="text" inputmode="decimal" placeholder="0,00" data-f="dpValor" value="${esc(f.dpValor||"")}"></label>
+      <label class="c" for="dp-obs">Observação (opcional)<input id="dp-obs" type="text" data-f="dpObs" value="${esc(f.dpObs||"")}"></label>
+    </div>
+    <label class="soltar" for="dp-arq" id="dp-zona"><b>${S.depArq?esc(S.depArq.name):"Foto ou PDF do comprovante"}</b><span class="meta">${S.depArq?"Clique para trocar":"Clique para tirar a foto ou escolher o arquivo (até 10 MB)"}</span></label>
+    <input id="dp-arq" type="file" accept="image/*,application/pdf" hidden>
+    <div class="acoes"><button class="btn pri" data-a="salvar-dep" ${S.ocupado?"disabled":""}>${S.ocupado?"Enviando…":"Salvar depósito"}</button></div>
+  </div>`;
+  const ult=cofreEm("9999-12-31");
+  const formCofre=`<div class="caixa pad sec">
+    <h2>Troco no cofre</h2>
+    <p class="meta">Quanto ficou de troco guardado no cofre? Conte e registre sempre que mudar (por exemplo, no fechamento de sábado).</p>
+    ${ult?`<p>Último registro: <b class="num">${brl(ult.valor)}</b> <span class="meta">em ${dataBR(ult.data)}, por ${esc(nome(ult.criado_por))}</span></p>`:`<p class="meta">Nenhum registro ainda.</p>`}
+    <div class="campos">
+      <label class="c" for="cf-data">Data da contagem<input id="cf-data" type="date" data-f="cfData" value="${esc(f.cfData||hojeISO())}"></label>
+      <label class="c" for="cf-valor">Valor no cofre (R$)<input id="cf-valor" type="text" inputmode="decimal" placeholder="0,00" data-f="cfValor" value="${esc(f.cfValor||"")}"></label>
+      <label class="c" for="cf-obs">Observação (opcional)<input id="cf-obs" type="text" data-f="cfObs" value="${esc(f.cfObs||"")}"></label>
+    </div>
+    <div class="acoes"><button class="btn pri" data-a="salvar-cofre">Salvar troco</button></div>
+  </div>`;
+  let audit="";
+  const p=periodoVendas();
+  const deps=S.depositos.filter(d=>d.data>=p.ini&&d.data<=p.fim).sort((a,b)=>a.data.localeCompare(b.data));
+  if(audita){
+    const esp={}, comp={}, banco={};
+    S.vendas.forEach(v=>{ if(v.origem==="trinks"&&v.forma==="dinheiro"&&v.data>=p.ini&&v.data<=p.fim) esp[v.data]=(esp[v.data]||0)+Number(v.valor); });
+    deps.forEach(d=>comp[d.data]=(comp[d.data]||0)+Number(d.valor));
+    S.banco.forEach(b=>{ if(b.tipo==="dinheiro"&&b.data>=p.ini&&b.data<=p.fim) banco[b.data]=(banco[b.data]||0)+Number(b.valor); });
+    const soma=o=>Object.values(o).reduce((a,v)=>a+v,0), tE=soma(esp), tC=soma(comp), tB=soma(banco);
+    const c0=cofreEm(maisDias(p.ini,-1)), c1=cofreEm(p.fim), varC=(c1?Number(c1.valor):0)-(c0?Number(c0.valor):(c1?Number(c1.valor):0));
+    const falta=r2(tE-tC-varC);
+    const semComp=M.semComp.filter(b=>b.data>=p.ini&&b.data<=p.fim), naoAchou=deps.filter(d=>M.res[d.id]&&!M.res[d.id].ok&&M.res[d.id].coberto);
+    const linhas=[]; let acc=0;
+    for(let d=p.ini; d<=p.fim; d=maisDias(d,1)){ if(!esp[d]&&!comp[d]&&!banco[d]) continue; acc+=(esp[d]||0)-(comp[d]||0); linhas.push({d,e:esp[d]||0,c:comp[d]||0,b:banco[d]||0,acc}); }
+    const cel=v=>v?`<td class="r num">${brl(v)}</td>`:`<td class="r num apagado">—</td>`;
+    audit=`
+    <h2 class="titulo-sec">Auditoria do dinheiro</h2>
+    <div class="periodo">
+      <div class="seg" role="group" aria-label="Período"><button class="chip" data-a="vp-modo" data-v="semana" aria-pressed="${S.vp.modo==="semana"}">Semana</button><button class="chip" data-a="vp-modo" data-v="mes" aria-pressed="${S.vp.modo==="mes"}">Mês</button></div>
+      <div class="nav-per"><button class="btn min" data-a="vp-ant" aria-label="Período anterior">‹</button><b>${esc(tituloPeriodo(p))}</b><button class="btn min" data-a="vp-prox" aria-label="Próximo período">›</button></div>
+    </div>
+    <div class="kpis">
+      <div class="caixa kpi"><span class="rot">Vendido em dinheiro</span><span class="val">${brl(tE)}</span><span class="sub">lançado no Trinks</span></div>
+      <div class="caixa kpi"><span class="rot">Comprovantes</span><span class="val">${brl(tC)}</span><span class="sub">${deps.length} depósito${deps.length===1?"":"s"} registrado${deps.length===1?"":"s"}</span></div>
+      <div class="caixa kpi"><span class="rot">Entrou no Sicoob</span><span class="val">${brl(tB)}</span><span class="sub">depósitos em dinheiro no extrato</span></div>
+      <div class="caixa kpi ${Math.abs(falta)>TOL?"alerta":""}"><span class="rot">${falta>=0?"Falta depositar":"Depositado a mais"}</span><span class="val">${brl(Math.abs(falta))}</span><span class="sub">${c0||c1?`já conta ${varC>=0?"+":""}${brl(varC)} de troco no cofre`:"sem registro de troco no cofre"}</span></div>
+    </div>
+    ${naoAchou.length||semComp.length?`<section class="caixa pad sec alerta-box"><h2>O que não bateu</h2><ul class="lista-prob">
+      ${naoAchou.map(d=>`<li>Comprovante de <b>${brl(d.valor)}</b> em ${dataBR(d.data)} (enviado por ${esc(nome(d.criado_por))}): <b class="neg">não achei esse depósito no extrato do Sicoob</b>.</li>`).join("")}
+      ${semComp.map(b=>`<li>Depósito em dinheiro de <b>${brl(b.valor)}</b> no Sicoob em ${dataBR(b.data)}: <b class="neg">ninguém registrou o comprovante</b>.</li>`).join("")}
+    </ul></section>`:""}
+    <section class="sec"><div class="sec-cab"><h2>Dia a dia</h2><span>dinheiro vendido × comprovantes × banco</span></div>
+    ${linhas.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia</th><th class="r">Vendido em dinheiro</th><th class="r">Comprovantes</th><th class="r">Depósito no Sicoob</th><th class="r sep-l">Ainda sem depositar</th></tr></thead>
+      <tbody>${linhas.map(l=>`<tr><td class="num"><span class="dsem">${diaSemana(l.d)}</span> ${ddmm(l.d)}</td>${cel(l.e)}${cel(l.c)}${cel(l.b)}<td class="r num sep-l forte ${l.acc>TOL?"neg":""}">${brl(l.acc)}</td></tr>`).join("")}</tbody></table></div>`
+      :`<div class="caixa vazio"><b>Nada neste período</b><span>Sem venda em dinheiro, comprovante ou depósito.</span></div>`}
+    </section>
+    <section class="caixa pad ajuda"><h2>Como ler</h2><dl>
+      <div><dt>Vendido em dinheiro</dt><dd>Pagamentos em dinheiro lançados no Trinks (já com o troco devolvido). O GestãoClick não informa a forma de pagamento, então o dinheiro dele não entra aqui.</dd></div>
+      <div><dt>Comprovantes</dt><dd>Depósitos registrados com foto nesta tela, pela data do depósito.</dd></div>
+      <div><dt>Entrou no Sicoob</dt><dd>Linhas "Depósito em dinheiro" do extrato OFX. Cada comprovante é ligado ao depósito de mesmo valor no extrato, de 1 dia antes até 3 dias depois.</dd></div>
+      <div><dt>Falta depositar</dt><dd>Vendido em dinheiro − comprovantes − o que aumentou no troco do cofre. Se o troco do cofre aumentou, esse dinheiro não precisa ir ao banco.</dd></div>
+      <div><dt>Ainda sem depositar</dt><dd>Soma, dia após dia, do dinheiro vendido menos o depositado. O normal é subir durante a semana e zerar quando o depósito é feito.</dd></div>
+    </dl></section>`;
+  }
+  const lista=(audita?deps:[...S.depositos].sort((a,b)=>b.data.localeCompare(a.data)).slice(0,30));
+  return `
+  <div class="topo"><div><h1>Caixa e sangrias</h1><p>Todo dinheiro vendido precisa ser depositado. Aqui ficam os comprovantes, o troco do cofre e a conferência com o banco.</p></div></div>
+  <div class="dois">${S.podeEscrever?formDep+formCofre:""}</div>
+  ${audit}
+  <section class="sec"><div class="sec-cab"><h2>Comprovantes de depósito</h2><span>${audita?esc(tituloPeriodo(p)):"últimos 30"}</span></div>
+  ${lista.length?`<div class="caixa rolagem"><table><thead><tr><th>Data</th><th class="r">Valor</th><th>Quem registrou</th><th>Observação</th>${audita?"<th>No banco</th>":""}<th></th></tr></thead><tbody>
+    ${lista.map(d=>`<tr><td class="num">${dataBR(d.data)}</td><td class="r num">${brl(d.valor)}</td><td>${esc(nome(d.criado_por))}</td><td>${esc(d.obs||"")}</td>${audita?`<td>${sit(d)}</td>`:""}
+      <td class="acoes-linha">${d.arquivo?`<button class="btn min" data-a="ver-comp" data-id="${esc(d.id)}">Ver comprovante</button>`:""}
+      ${podeApagar(d)?(S.f.apagarDep===d.id?`<button class="btn min perigo" data-a="apagar-dep" data-id="${esc(d.id)}">Confirmar</button>`:`<button class="btn min" data-a="pre-apagar-dep" data-id="${esc(d.id)}">Excluir</button>`):""}</td></tr>`).join("")}
+  </tbody></table></div>`:`<div class="caixa vazio"><b>Nenhum comprovante ${audita?"neste período":"ainda"}</b><span>Registre o primeiro depósito no quadro acima.</span></div>`}
+  </section>
+  ${S.cofre.length?`<section class="sec"><div class="sec-cab"><h2>Histórico do troco no cofre</h2><span>${S.cofre.length} registros</span></div>
+    <div class="caixa rolagem"><table><thead><tr><th>Data</th><th class="r">Valor no cofre</th><th>Quem contou</th><th>Observação</th></tr></thead><tbody>
+    ${[...S.cofre].sort((a,b)=>b.data.localeCompare(a.data)).slice(0,20).map(c=>`<tr><td class="num">${dataBR(c.data)}</td><td class="r num">${brl(c.valor)}</td><td>${esc(nome(c.criado_por))}</td><td>${esc(c.obs||"")}</td></tr>`).join("")}
+    </tbody></table></div></section>`:""}`;
+}
+function confere(){ return ["gestora","gerente","financeiro"].includes(papel()); }
+async function salvarDeposito(){
+  const f=S.f, v=numBR(f.dpValor), data=f.dpData||hojeISO(), arq=S.depArq;
+  if(!(v>0)){ toast("Informe o valor depositado."); return; }
+  if(!arq){ toast("Anexe a foto ou o PDF do comprovante."); return; }
+  if(arq.size>10*1024*1024){ toast("O arquivo passa de 10 MB. Tire a foto com menos qualidade."); return; }
+  S.ocupado=true; render();
+  const ext=(arq.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,5)||"jpg";
+  const caminho=`${data.slice(0,7)}/${data}-${crypto.randomUUID()}.${ext}`;
+  const up=await sb.storage.from("comprovantes").upload(caminho,arq,{contentType:arq.type||undefined,upsert:false});
+  if(up.error){ S.ocupado=false; toast("Não enviou a foto: "+msgErro(up.error)); render(); return; }
+  const {error}=await sb.from("depositos").insert({data,valor:r2(v),arquivo:caminho,obs:(f.dpObs||"").trim()||null,criado_por:S.me});
+  S.ocupado=false;
+  if(error){ await sb.storage.from("comprovantes").remove([caminho]); toast("Não salvou: "+msgErro(error)); render(); return; }
+  Object.assign(S.f,{dpValor:"",dpObs:""}); S.depArq=null; toast(`Depósito de ${brl(v)} registrado.`); await carregar("caixa");
+}
+async function salvarCofre(){
+  const f=S.f, v=numBR(f.cfValor);
+  if(!(v>=0)||String(f.cfValor||"").trim()===""){ toast("Informe o valor que está no cofre."); return; }
+  const {error}=await sb.from("cofre").insert({data:f.cfData||hojeISO(),valor:r2(v),obs:(f.cfObs||"").trim()||null,criado_por:S.me});
+  if(error){ toast("Não salvou: "+msgErro(error)); return; }
+  Object.assign(S.f,{cfValor:"",cfObs:""}); toast(`Troco no cofre: ${brl(v)} registrado.`); await carregar("caixa");
+}
+async function verComprovante(id){
+  const d=S.depositos.find(x=>x.id===id); if(!d||!d.arquivo) return;
+  const w=window.open("","_blank");
+  const {data,error}=await sb.storage.from("comprovantes").createSignedUrl(d.arquivo,300);
+  if(error||!data){ if(w) w.close(); toast("Não abriu o comprovante: "+msgErro(error)); return; }
+  if(w) w.location=data.signedUrl; else location.href=data.signedUrl;
+}
+async function apagarDeposito(id){
+  const d=S.depositos.find(x=>x.id===id); if(!d) return;
+  const {error}=await sb.from("depositos").delete().eq("id",id);
+  if(error){ toast("Não excluiu: "+msgErro(error)); return; }
+  if(d.arquivo) await sb.storage.from("comprovantes").remove([d.arquivo]);
+  S.f.apagarDep=null; toast("Comprovante excluído."); await carregar("caixa");
 }
 
 /* ---------- Tela: Fluxo diário ---------- */
@@ -1161,6 +1312,11 @@ document.addEventListener("click",async ev=>{
     S.novaDiv=false; Object.assign(S.f,{dValor:"",dData:"",dDesc:""}); S.fStatus="aberta"; toast("Divergência registrada."); await carregar("divs"); return;
   }
   if(a==="registrar-difs") return registrarDiferencas();
+  if(a==="salvar-dep") return salvarDeposito();
+  if(a==="salvar-cofre") return salvarCofre();
+  if(a==="ver-comp") return verComprovante(id);
+  if(a==="pre-apagar-dep"){ S.f.apagarDep=id; return render(); }
+  if(a==="apagar-dep") return apagarDeposito(id);
   if(a==="descartar-rel"){ S.rel=S.rel.filter(x=>x.id!==id); return render(); }
   if(a==="salvar-rel") return salvarRelatorio(id);
   if(a==="vp-modo"){ S.vp.modo=b.dataset.v; return render(); }
@@ -1189,6 +1345,7 @@ document.addEventListener("change",async ev=>{
   const el=ev.target, a=el.dataset&&el.dataset.a, k=el.dataset&&el.dataset.f;
   if(k){ S.f[k]=el.value; if(k==="dMod"){ S.f.dTipo=""; render(); } return; }
   if(el.id==="i-arq") return receberArquivo(el.files[0]);
+  if(el.id==="dp-arq"){ S.depArq=el.files[0]||null; return render(); }
   if(el.id==="i-rel"){ const fs=[...el.files]; el.value=""; return receberRelatorios(fs); }
   if(a==="f-mod"){ S.fMod=el.value; return render(); }
   if(a==="i-aba"){ montarAba(S.imp,el.value); return render(); }
