@@ -255,6 +255,17 @@ a.kpi-link{text-decoration:none;color:inherit}a.kpi-link:hover{border-color:var(
 .atencao a>span:nth-child(2){display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .atencao .ic{flex:none;width:24px;height:24px;border-radius:50%;background:var(--bad-soft);color:var(--bad);display:grid;place-items:center;font-weight:700}
 .atencao .seta{color:var(--muted);font-size:1.3rem}
+table.auditoria th small{font-weight:400;text-transform:none;letter-spacing:0}
+tr.linha-aberta td{background:var(--accent-soft)}
+tr.detalhe>td{background:var(--sunk);padding:12px 14px}
+tr.detalhe p{margin:0 0 10px}
+table.sub{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;border-collapse:collapse}
+table.sub th,table.sub td{padding:6px 10px;font-size:12.5px}
+@media print{
+  .side,.nao-imprime,.topo .btn,.periodo .seg,.nav-per button,.toast{display:none!important}
+  .app{display:block!important} .main{padding:0!important} body{background:#fff}
+  .caixa{break-inside:avoid} .rolagem{overflow:visible!important}
+}
 </style>
 </head>
 <body>
@@ -866,6 +877,76 @@ function vImportar(){
   <section class="sec"><div class="sec-cab"><h2>Histórico de envios</h2><span>${impsVisiveis().length} arquivos</span></div>${tabelaImps(impsVisiveis(),papel()==="gestora")}</section>`;
 }
 
+
+/* ---------- Auditoria dos cartões por dia de venda ---------- */
+function auditoriaCartoes(p){
+  const C=conferencia(), faltaSid={};
+  Object.values(C.dias).forEach(L=>L.problemas.forEach(x=>x.prov.forEach(v=>{ if(x.dif>0) faltaSid[v.sid]={pago:L.data}; })));
+  const porDia={};
+  for(const r of S.receb){ if(!r.venda||r.venda<p.ini||r.venda>p.fim) continue;
+    const cat=semAcento(r.categoria), d=porDia[r.venda]||(porDia[r.venda]={vendas:{},ajustes:0});
+    if(cat!=="venda"){ d.ajustes+=Number(r.liquido); continue; }
+    const k=prodKey(r.produto)+"_"+bandKey(r.bandeira), v=d.vendas[r.stone_id]||(d.vendas[r.stone_id]={sid:r.stone_id,prod:prodKey(r.produto),band:bandKey(r.bandeira),np:r.parcelas||1,bruto:0,liq:0,pagos:new Set(),chaves:new Set()});
+    v.bruto+=Number(r.bruto); v.liq+=Number(r.liquido); v.pagos.add(r.vencimento); v.chaves.add(r.vencimento+"|"+k); }
+  const dias=[];
+  for(let d=p.ini; d<=p.fim; d=maisDias(d,1)){
+    const l=linhaDia(d), x=porDia[d]||{vendas:{},ajustes:0}, vs=Object.values(x.vendas);
+    const trC=l.f.credito||0, trD=l.f.debito||0;
+    if(!vs.length&&trC+trD<=TOL) continue;
+    const A={data:d,trC,trD,gc:l.gc,stC:0,stD:0,liq:0,taxa:0,faltou:0,vendas:[],aInvestigar:false,pendente:false};
+    vs.forEach(v=>{ v.bruto=r2(v.bruto); v.liq=r2(v.liq); if(v.prod==="cred") A.stC+=v.bruto; else A.stD+=v.bruto; A.liq+=v.liq; A.taxa+=v.bruto-v.liq;
+      const naoCob=[...v.pagos].some(pg=>!cobre("sicoob_extrato",pg)||!cobre("stone_recebiveis",pg));
+      v.sit=faltaSid[v.sid]?"faltou":naoCob?"pendente":[...v.chaves].some(c=>C.ruins.has(c))?"investigar":"ok";
+      if(v.sit==="faltou") A.faltou+=v.liq; if(v.sit==="investigar") A.aInvestigar=true; if(v.sit==="pendente") A.pendente=true;
+      A.vendas.push(v); });
+    A.vendas.sort((a,b)=>b.bruto-a.bruto);
+    A.stone=A.stC+A.stD; A.trinks=trC+trD; A.difCartao=r2(A.stone-A.trinks); A.recebido=r2(A.liq-A.faltou);
+    A.cartaoOk=A.stone>=A.trinks-TOL&&A.stone<=A.trinks+A.gc+TOL;
+    A.status=!A.cartaoOk?"cartao":A.faltou>TOL?"faltou":A.aInvestigar?"investigar":A.pendente?"pendente":"ok";
+    dias.push(A);
+  }
+  return dias;
+}
+const SIT_AUD={ok:["p-resolvida","✓ Confere"],cartao:["p-aberta","⚠ Cartão"],faltou:["p-aberta","⚠ Não caiu"],investigar:["p-justificada","? Investigar"],pendente:["p-neutra","Pendente"]};
+const SIT_VENDA={ok:"✓ Caiu no Sicoob",faltou:"⚠ Não caiu no Sicoob",investigar:"? O dia do pagamento tem diferença",pendente:"Falta extrato"};
+function blocoAuditoria(p){
+  const dias=auditoriaCartoes(p);
+  if(!dias.length) return `<div class="caixa vazio"><b>Nenhuma venda no cartão neste período</b><span>Envie os arquivos do Trinks, da Stone e do Sicoob.</span></div>`;
+  const t=dias.reduce((a,A)=>{ ["trinks","stone","liq","taxa","faltou","recebido","gc"].forEach(k=>a[k]+=A[k]); return a; },{trinks:0,stone:0,liq:0,taxa:0,faltou:0,recebido:0,gc:0});
+  const dif=v=>Math.abs(v)<=TOL?`<td class="r num apagado">—</td>`:`<td class="r num">${v>0?"+":""}${brl(v)}</td>`;
+  const aberto=S.f.audAberto;
+  return `<div class="caixa rolagem"><table class="fluxo auditoria"><thead><tr><th>Dia da venda</th><th class="r sep-l">Trinks<br><small>crédito + débito</small></th><th class="r">Stone<br><small>vendido</small></th><th class="r">Stone − Trinks</th>
+      <th class="r sep-l">Taxa</th><th class="r">Líquido<br><small>a receber</small></th><th class="r">Caiu no<br><small>Sicoob</small></th><th class="r">Não caiu</th><th>Situação</th><th class="nao-imprime"></th></tr></thead><tbody>
+    ${dias.map(A=>{ const [cls,txt]=SIT_AUD[A.status]; const ab=aberto===A.data;
+      const motivo=!A.cartaoOk?(A.stone<A.trinks?`A Stone tem ${brl(A.trinks-A.stone)} a menos do que o Trinks lançou no cartão.`:`A Stone tem ${brl(A.stone-A.trinks)} a mais que o Trinks, e passa das vendas do GestãoClick do dia (${brl(A.gc)}).`)
+        :A.faltou>TOL?`${brl(A.faltou)} de vendas deste dia a Stone marca como pagos, mas não caíram no Sicoob.`
+        :A.aInvestigar?"No dia em que a Stone pagou, faltou dinheiro no Sicoob, mas não deu para saber qual venda foi.":A.pendente?"Falta o extrato do Sicoob do dia do pagamento.":"Trinks, Stone e Sicoob batem.";
+      return `<tr class="${ab?"linha-aberta":""}"><td class="num"><span class="dsem">${diaSemana(A.data)}</span> ${ddmm(A.data)}</td>
+        <td class="r num sep-l">${A.trinks?brl(A.trinks):"—"}</td><td class="r num">${A.stone?brl(A.stone):"—"}</td>${dif(A.difCartao)}
+        <td class="r num sep-l">${brl(A.taxa)}</td><td class="r num">${brl(A.liq)}</td><td class="r num">${A.status==="pendente"?"—":brl(A.recebido)}</td>
+        <td class="r num ${A.faltou>TOL?"neg forte":"apagado"}">${A.faltou>TOL?brl(A.faltou):"—"}</td>
+        <td><span class="pill ${cls}" title="${esc(motivo)}">${txt}</span></td>
+        <td class="nao-imprime"><button class="btn min" data-a="aud-abrir" data-id="${A.data}" aria-expanded="${ab}">${ab?"Fechar":"Vendas"}</button></td></tr>
+      ${ab?`<tr class="detalhe"><td colspan="10"><p class="${A.status==="ok"?"ok-linha":"meta"}">${esc(motivo)}${A.gc?` O GestãoClick vendeu ${brl(A.gc)} neste dia, e parte disso pode ter passado na maquininha.`:""}</p>
+        <table class="sub"><thead><tr><th>Tipo</th><th class="r">Parcelas</th><th class="r">Vendido</th><th class="r">Taxa</th><th class="r">Líquido</th><th>Pago pela Stone em</th><th>Situação</th><th>Stone ID</th></tr></thead><tbody>
+        ${A.vendas.map(v=>`<tr><td>${esc(nomeTipo(v.prod+"_"+v.band))}</td><td class="r num">${v.np}x</td><td class="r num">${brl(v.bruto)}</td><td class="r num">${brl(v.bruto-v.liq)}</td><td class="r num">${brl(v.liq)}</td>
+          <td class="num">${[...v.pagos].sort().map(ddmm).join(", ")}</td><td class="${v.sit==="faltou"?"neg forte":""}">${SIT_VENDA[v.sit]}</td><td><code>${esc(v.sid)}</code></td></tr>`).join("")}
+        </tbody></table></td></tr>`:""}`; }).join("")}
+    </tbody><tfoot><tr><td>Total</td><td class="r num sep-l">${brl(t.trinks)}</td><td class="r num">${brl(t.stone)}</td>${dif(r2(t.stone-t.trinks))}<td class="r num sep-l">${brl(t.taxa)}</td><td class="r num">${brl(t.liq)}</td><td class="r num">${brl(t.recebido)}</td><td class="r num ${t.faltou>TOL?"neg":""}">${t.faltou>TOL?brl(t.faltou):"—"}</td><td></td><td class="nao-imprime"></td></tr></tfoot></table></div>`;
+}
+function baixarAuditoria(){
+  if(typeof XLSX==="undefined"){ toast("O gerador de Excel não carregou. Recarregue a página."); return; }
+  const p=periodoVendas(), dias=auditoriaCartoes(p), wb=XLSX.utils.book_new();
+  const st={ok:"Confere",cartao:"Cartão não bate com a Stone",faltou:"Não caiu no Sicoob",investigar:"Investigar",pendente:"Pendente"};
+  const res=[["Auditoria dos cartões · "+tituloPeriodo(p)],[],["Dia da venda","Trinks (crédito + débito)","Stone vendido","Stone − Trinks","GestãoClick do dia","Taxa","Líquido a receber","Caiu no Sicoob","Não caiu","Situação"]]
+    .concat(dias.map(A=>[dataBR(A.data),r2(A.trinks),r2(A.stone),r2(A.difCartao),r2(A.gc),r2(A.taxa),r2(A.liq),A.status==="pendente"?"":r2(A.recebido),r2(A.faltou),st[A.status]]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),"Dia a dia");
+  const det=[["Dia da venda","Tipo","Parcelas","Vendido","Taxa","Líquido","Pago pela Stone em","Situação","Stone ID"]];
+  dias.forEach(A=>A.vendas.forEach(v=>det.push([dataBR(A.data),nomeTipo(v.prod+"_"+v.band),v.np,v.bruto,r2(v.bruto-v.liq),v.liq,[...v.pagos].sort().map(dataBR).join(", "),SIT_VENDA[v.sit].replace(/^[✓⚠?] /,""),v.sid])));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(det),"Vendas");
+  XLSX.writeFile(wb,`Auditoria cartoes ${p.ini} a ${p.fim}.xlsx`);
+}
+
 /* ---------- Tela: Conciliação de cartões ---------- */
 function vCartoes(){
   const p=periodoVendas(), C=conferencia();
@@ -898,6 +979,10 @@ function vCartoes(){
     <p class="meta">Cada item abaixo é um pagamento que a Stone marca como <b>Pago</b>, mas o valor não apareceu no extrato do Sicoob naquele dia. Vale perguntar à Stone para qual conta esse dinheiro foi.</p>
     ${conf.filter(L=>L.problemas.length).map(L=>`<div class="prob-dia"><h3>${diaSemana(L.data)} ${dataBR(L.data)}</h3><ul>${L.problemas.map(linhaProb).join("")}</ul></div>`).join("")}
   </section>`:conf.length?`<p class="ok-linha">✓ Todos os pagamentos da Stone deste período caíram no Sicoob.</p>`:""}
+  <section class="sec"><div class="sec-cab"><h2>Auditoria dia a dia</h2><span>por dia da venda: Trinks → Stone → Sicoob</span></div>
+    <div class="acoes nao-imprime"><button class="btn" data-a="aud-excel">Baixar auditoria em Excel</button><button class="btn" data-a="imprimir">Imprimir</button><span class="meta">Clique em <b>Vendas</b> para ver cada venda do dia.</span></div>
+    ${blocoAuditoria(p)}
+  </section>
   <section class="sec"><div class="sec-cab"><h2>Pagamentos da Stone, dia a dia</h2><span>valores líquidos · dia em que o dinheiro cai</span></div>
   ${dias.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia do pagamento</th><th class="r sep-l">Crédito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Débito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Diferença</th><th>Situação</th></tr></thead><tbody>
     ${dias.map(L=>`<tr><td class="num"><span class="dsem">${diaSemana(L.data)}</span> ${ddmm(L.data)}</td>${cel(L.cred.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.cred.rec)}${cel(L.deb.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.deb.rec)}
@@ -908,6 +993,7 @@ function vCartoes(){
   <section class="caixa pad ajuda"><h2>Como funciona</h2><dl>
     <div><dt>A Stone diz que pagou</dt><dd>Soma do relatório de Recebimentos da Stone: o valor líquido (já sem a taxa) que ela informa como pago em cada dia, já descontando cancelamentos.</dd></div>
     <div><dt>Caiu no Sicoob</dt><dd>Entradas com o nome Stone no extrato OFX do Sicoob, no mesmo dia, separadas por crédito e débito e por bandeira.</dd></div>
+    <div><dt>Auditoria dia a dia</dt><dd>Cada dia de venda passa por 3 conferências: o cartão lançado no Trinks está na Stone (a Stone pode ter a mais só até o total do GestãoClick do dia); a taxa descontada; e se o líquido caiu no Sicoob.</dd></div>
     <div><dt>Diferença</dt><dd>Até R$ 1,00 é arredondamento e não conta. Acima disso, o sistema procura qual venda tem exatamente o valor que faltou.</dd></div>
     <div><dt>Pix e dinheiro</dt><dd>Ainda não entram aqui. O Pix da maquininha fica na conta da Stone; o dinheiro vai ser conferido com as fotos dos comprovantes.</dd></div>
   </dl></section>`;
@@ -1359,6 +1445,9 @@ document.addEventListener("click",async ev=>{
     S.novaDiv=false; Object.assign(S.f,{dValor:"",dData:"",dDesc:""}); S.fStatus="aberta"; toast("Divergência registrada."); await carregar("divs"); return;
   }
   if(a==="registrar-difs") return registrarDiferencas();
+  if(a==="aud-abrir"){ S.f.audAberto=S.f.audAberto===id?null:id; return render(); }
+  if(a==="aud-excel") return baixarAuditoria();
+  if(a==="imprimir"){ window.print(); return; }
   if(a==="salvar-dep") return salvarDeposito();
   if(a==="salvar-cofre") return salvarCofre();
   if(a==="ver-comp") return verComprovante(id);
