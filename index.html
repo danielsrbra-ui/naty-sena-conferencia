@@ -248,6 +248,13 @@ code{font-family:var(--f-num);font-size:12px;background:var(--sunk);padding:1px 
 .titulo-sec{font-size:1.35rem;margin-top:10px}
 .lista-prob{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13.5px}
 .acoes-linha{white-space:nowrap;display:flex;gap:6px}
+a.kpi-link{text-decoration:none;color:inherit}a.kpi-link:hover{border-color:var(--accent)}
+.atencao{display:flex;flex-direction:column}
+.atencao a{display:flex;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.atencao a:last-child{border-bottom:0}.atencao a:hover{background:var(--accent-soft)}
+.atencao a>span:nth-child(2){display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.atencao .ic{flex:none;width:24px;height:24px;border-radius:50%;background:var(--bad-soft);color:var(--bad);display:grid;place-items:center;font-weight:700}
+.atencao .seta{color:var(--muted);font-size:1.3rem}
 </style>
 </head>
 <body>
@@ -267,7 +274,7 @@ const MODS = {
       {cod:"1.3",tit:"Stone × Sicoob",txt:"Cada repasse previsto nos recebíveis caiu na conta do Sicoob, no valor líquido e na data prevista.",
        aponta:["Repasse atrasado","Repasse faltando","Repasse que veio a menos"]}],
     tipos:["Venda sem transação na Stone","Transação sem lançamento no Trinks","Diferença de valor","Forma de pagamento errada","Taxa fora do contratado","Repasse atrasado","Repasse faltando","Repasse a menos"]},
-  caixa:{nome:"Caixa e sangrias",curto:"Caixa",etapa:2,estado:"Etapa 2",
+  caixa:{nome:"Caixa e sangrias",curto:"Caixa",etapa:2,estado:"Ligada",
     resumo:"Audita o fechamento diário do caixa e acompanha cada sangria até virar depósito no Sicoob.",
     camadas:[
       {cod:"2.1",tit:"Auditoria do caixa",txt:"Compara o valor registrado no Trinks com o valor contado no fechamento.",aponta:["Diferença de caixa","Saída sem justificativa"]},
@@ -457,40 +464,80 @@ function conteudo(){
 }
 
 /* ---------- Painel ---------- */
+function linhaDia(d){
+  const l={data:d,f:{},trinks:0,gc:0,tem:false};
+  S.vendas.forEach(v=>{ if(v.data!==d) return; l.tem=true; if(v.origem==="trinks"){ l.f[v.forma]=(l.f[v.forma]||0)+Number(v.valor); l.trinks+=Number(v.valor); } else l.gc+=Number(v.valor); });
+  l.total=l.trinks+l.gc; return l;
+}
+function resumoMes(){
+  const ref=S.vendas.length?S.vendas[S.vendas.length-1].data:hojeISO();
+  const ini=ref.slice(0,8)+"01", fim=maisDias(maisDias(ini,32).slice(0,8)+"01",-1), mods=modsVisiveis();
+  const R={ini,fim,vendido:0,diasVenda:0,cartao:null,caixa:null};
+  S.vendas.forEach(v=>{ if(v.data>=ini&&v.data<=fim) R.vendido+=Number(v.valor); });
+  R.diasVenda=new Set(S.vendas.filter(v=>v.data>=ini&&v.data<=fim).map(v=>v.data)).size;
+  if(mods.includes("cartoes")&&S.receb.length){
+    const C=conferencia(), dias=Object.values(C.dias).filter(L=>L.conferivel&&L.data>=ini&&L.data<=fim);
+    const falta=dias.reduce((a,L)=>a+L.problemas.reduce((b,x)=>b+Math.max(0,x.dif),0),0);
+    const ruins=[]; for(let d=ini; d<=fim; d=maisDias(d,1)){ const l=linhaDia(d); if(!l.tem) continue; const st=statusDoDia(l); if(st&&st.txt==="⚠ Cartão") ruins.push(d); }
+    R.cartao={falta:r2(falta),diasFalta:dias.filter(L=>L.problemas.length).length,diasCartao:ruins,esp:dias.reduce((a,L)=>a+L.cred.esp+L.deb.esp,0)};
+  }
+  if(mods.includes("caixa")&&(S.vendas.length||S.banco.length)){
+    const M=casarDepositos(); let esp=0, comp=0;
+    S.vendas.forEach(v=>{ if(v.origem==="trinks"&&v.forma==="dinheiro"&&v.data>=ini&&v.data<=fim) esp+=Number(v.valor); });
+    S.depositos.forEach(d=>{ if(d.data>=ini&&d.data<=fim) comp+=Number(d.valor); });
+    const c0=cofreEm(maisDias(ini,-1)), c1=cofreEm(fim), varC=(c1?Number(c1.valor):0)-(c0?Number(c0.valor):(c1?Number(c1.valor):0));
+    R.caixa={esp,comp,falta:r2(esp-comp-varC),semComp:M.semComp.filter(b=>b.data>=ini&&b.data<=fim),naoAchou:S.depositos.filter(d=>d.data>=ini&&d.data<=fim&&M.res[d.id]&&!M.res[d.id].ok&&M.res[d.id].coberto)};
+  }
+  return R;
+}
 function vPainel(){
   const ds=divsVisiveis(), ab=ds.filter(d=>d.status==="aberta"), ju=ds.filter(d=>d.status==="justificada");
-  const mes=new Date().toISOString().slice(0,7), res=ds.filter(d=>d.status==="resolvida"&&(d.resolvidoEm||"").startsWith(mes));
-  const sete=Date.now()-7*864e5, imps=impsVisiveis(), imps7=imps.filter(i=>new Date(i.em).getTime()>=sete);
-  const soma=ab.reduce((a,d)=>a+Math.abs(Number(d.valor)||0),0);
-  const mesNome=new Date().toLocaleDateString("pt-BR",{month:"long"});
-  const alertas=[...ab].sort((a,b)=>Math.abs(b.valor||0)-Math.abs(a.valor||0)).slice(0,5);
+  const R=resumoMes(), mes=new Date(R.ini+"T12:00:00Z").toLocaleDateString("pt-BR",{month:"long",year:"numeric",timeZone:"UTC"});
   const hoje=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});
+  const soma=ab.reduce((a,d)=>a+Math.abs(Number(d.valor)||0),0);
+  const atencao=[];
+  if(R.cartao&&R.cartao.falta>TOL) atencao.push({v:R.cartao.falta,href:"#cartoes",t:`<b>${brl(R.cartao.falta)}</b> que a Stone diz que pagou não caíram no Sicoob`,s:`${R.cartao.diasFalta} dia${R.cartao.diasFalta>1?"s":""} com diferença · veja quais vendas em Cartões`});
+  if(R.cartao&&R.cartao.diasCartao.length) atencao.push({v:0,href:"#vendas",t:`<b>${R.cartao.diasCartao.length} dia${R.cartao.diasCartao.length>1?"s":""}</b> com o cartão do Trinks diferente da Stone`,s:R.cartao.diasCartao.map(ddmm).join(", ")+" · veja no Fluxo diário"});
+  if(R.caixa&&R.caixa.falta>TOL) atencao.push({v:R.caixa.falta,href:"#caixa",t:`<b>${brl(R.caixa.falta)}</b> vendidos em dinheiro ainda sem comprovante de depósito`,s:`vendido ${brl(R.caixa.esp)} · comprovantes ${brl(R.caixa.comp)}`});
+  if(R.caixa&&R.caixa.semComp.length) atencao.push({v:0,href:"#caixa",t:`<b>${R.caixa.semComp.length} depósito${R.caixa.semComp.length>1?"s":""}</b> em dinheiro no banco sem comprovante registrado`,s:`somam ${brl(R.caixa.semComp.reduce((a,b)=>a+b.valor,0))}`});
+  if(R.caixa&&R.caixa.naoAchou.length) atencao.push({v:0,href:"#caixa",t:`<b>${R.caixa.naoAchou.length} comprovante${R.caixa.naoAchou.length>1?"s":""}</b> que não aparece${R.caixa.naoAchou.length>1?"m":""} no extrato do Sicoob`,s:"confira em Caixa e sangrias"});
+  if(P().importa) ["trinks","gestaoclick","stone","sicoob"].forEach(k=>{ const u=ultimoEnvio(k); if(!u) atencao.push({v:0,href:"#importar",t:`Falta enviar o arquivo do <b>${ORIGENS[k].nome}</b>`,s:"nenhum envio ainda"}); else if(u.fim<maisDias(hojeISO(),-8)) atencao.push({v:0,href:"#importar",t:`Arquivo do <b>${ORIGENS[k].nome}</b> atrasado`,s:`último período enviado vai até ${dataBR(u.fim)}`}); });
   return `
-  <div class="topo"><div><h1>Painel</h1><p>${esc(hoje.charAt(0).toUpperCase()+hoje.slice(1))} · ${esc(P().nome)}</p></div>
+  <div class="topo"><div><h1>Painel</h1><p>${esc(hoje.charAt(0).toUpperCase()+hoje.slice(1))} · ${esc(P().nome)} · números de ${esc(mes)}</p></div>
     ${papel()==="gestora"?`<button class="btn pri" data-a="exportar" ${S.ocupado?"disabled":""}>${S.ocupado?"Preparando o Excel…":"Exportar tudo em Excel"}</button>`:""}</div>
   <div class="kpis">
-    <div class="caixa kpi ${ab.length?"alerta":""}"><span class="rot">Divergências abertas</span><span class="val">${ab.length}</span><span class="sub num">${brl(soma)} em jogo</span></div>
-    <div class="caixa kpi"><span class="rot">Justificadas</span><span class="val">${ju.length}</span><span class="sub">aguardando a gestora</span></div>
-    <div class="caixa kpi"><span class="rot">Resolvidas em ${esc(mesNome)}</span><span class="val">${res.length}</span><span class="sub">com quem resolveu e quando</span></div>
-    <div class="caixa kpi"><span class="rot">Importações · 7 dias</span><span class="val">${imps7.length}</span><span class="sub">${imps[0]?"última em "+dataHoraBR(imps[0].em):"nenhum arquivo ainda"}</span></div>
+    <a class="caixa kpi kpi-link" href="#vendas"><span class="rot">Vendido no mês</span><span class="val">${brl(R.vendido)}</span><span class="sub">Trinks + GestãoClick · ${R.diasVenda} dias com venda</span></a>
+    ${R.cartao?`<a class="caixa kpi kpi-link ${R.cartao.falta>TOL?"alerta":""}" href="#cartoes"><span class="rot">Cartão que não chegou</span><span class="val">${brl(R.cartao.falta)}</span><span class="sub">de ${brl(R.cartao.esp)} pagos pela Stone</span></a>`:""}
+    ${R.caixa?`<a class="caixa kpi kpi-link ${R.caixa.falta>TOL?"alerta":""}" href="#caixa"><span class="rot">Dinheiro sem comprovante</span><span class="val">${brl(Math.max(0,R.caixa.falta))}</span><span class="sub">de ${brl(R.caixa.esp)} vendidos em dinheiro</span></a>`:""}
+    <a class="caixa kpi kpi-link ${ab.length?"alerta":""}" href="#divergencias"><span class="rot">Divergências abertas</span><span class="val">${ab.length}</span><span class="sub">${brl(soma)} em jogo · ${ju.length} aguardando a gestora</span></a>
   </div>
-  <section class="sec"><div class="sec-cab"><h2>Módulos</h2><span>ordem de construção</span></div>
-    <div class="mods">${modsVisiveis().map(cardModulo).join("")}</div></section>
-  <section class="sec"><div class="sec-cab"><h2>Alertas em aberto</h2><span>maiores valores primeiro</span></div>
-    ${alertas.length?`<div class="divs">${alertas.map(d=>cardDiv(d,true)).join("")}</div>`:`<div class="caixa vazio"><b>Nenhuma divergência aberta</b><span>Quando a conferência achar algo que não bate, aparece aqui com o valor e a gravidade.</span></div>`}
-    ${ab.length>5?`<a class="btn" href="#divergencias" style="align-self:flex-start;text-decoration:none">Ver as ${ab.length} abertas</a>`:""}
+  <section class="sec"><div class="sec-cab"><h2>O que precisa de atenção</h2><span>calculado com os arquivos enviados</span></div>
+    ${atencao.length?`<div class="caixa atencao">${atencao.map(x=>`<a href="${x.href}"><span class="ic">!</span><span><span>${x.t}</span><small class="meta">${esc(x.s)}</small></span><span class="seta" aria-hidden="true">›</span></a>`).join("")}</div>`
+      :`<div class="caixa vazio"><b>Tudo em dia</b><span>Nenhuma diferença nos arquivos enviados deste mês.</span></div>`}
   </section>
+  <section class="sec"><div class="sec-cab"><h2>Módulos</h2><span>ordem de construção</span></div>
+    <div class="mods">${modsVisiveis().map(k=>cardModulo(k,R)).join("")}</div></section>
+  ${ab.length?`<section class="sec"><div class="sec-cab"><h2>Divergências registradas em aberto</h2><span>maiores valores primeiro</span></div>
+    <div class="divs">${[...ab].sort((a,b)=>Math.abs(b.valor||0)-Math.abs(a.valor||0)).slice(0,5).map(d=>cardDiv(d,true)).join("")}</div>
+    ${ab.length>5?`<a class="btn" href="#divergencias" style="align-self:flex-start;text-decoration:none">Ver as ${ab.length} abertas</a>`:""}</section>`:""}
   <section class="sec"><div class="sec-cab"><h2>Últimas importações</h2><span>quem importou, qual arquivo, qual período</span></div>
-    ${tabelaImps(imps.slice(0,8),false)}</section>`;
+    ${tabelaImps(impsVisiveis().slice(0,8),false)}</section>`;
 }
-function cardModulo(k){
-  const m=MODS[k], ds=S.divs.filter(d=>d.modulo===k), ab=ds.filter(d=>d.status==="aberta");
-  const ult=S.imps.find(i=>(TIPOS[i.tipo]?.mods||[]).includes(k));
+function cardModulo(k,R){
+  const m=MODS[k], ab=S.divs.filter(d=>d.modulo===k&&d.status==="aberta");
+  const tiposMod={cartoes:["stone_recebiveis","sicoob_extrato"],caixa:["trinks_vendas","sicoob_extrato"],boletos:["gc_receber","gc_pagar","sicoob_cobranca"],estoque:["trinks_estoque"]}[k]||[];
+  const ult=S.imps.filter(i=>tiposMod.includes(i.tipo)).sort((a,b)=>b.em.localeCompare(a.em))[0];
+  let pill=`<span class="pill p-neutra">${esc(m.estado)}</span>`, linhas=`<dt>Divergências abertas</dt><dd class="num">${ab.length}</dd>`;
+  if(k==="cartoes"){ const c=R&&R.cartao;
+    pill=!c?`<span class="pill p-neutra">Falta arquivo</span>`:c.falta>TOL?`<span class="pill p-aberta">⚠ Diferença</span>`:`<span class="pill p-resolvida">✓ Em dia</span>`;
+    linhas=`<dt>Não chegou no mês</dt><dd class="num ${c&&c.falta>TOL?"neg":""}">${c?brl(c.falta):"—"}</dd>`; }
+  if(k==="caixa"){ const c=R&&R.caixa;
+    pill=!c?`<span class="pill p-neutra">Falta arquivo</span>`:(c.falta>TOL||c.semComp.length)?`<span class="pill p-aberta">⚠ Conferir</span>`:`<span class="pill p-resolvida">✓ Em dia</span>`;
+    linhas=`<dt>Sem comprovante</dt><dd class="num ${c&&c.falta>TOL?"neg":""}">${c?brl(Math.max(0,c.falta)):"—"}</dd>`; }
+  if(k==="boletos") pill=`<span class="pill p-neutra">Aguardando arquivos</span>`;
   return `<a class="caixa mod" href="#${k}">
-    <div class="mod-top"><div><div class="etapa">Módulo ${m.etapa}</div><h3>${esc(m.nome)}</h3></div>
-      ${ab.length?`<span class="pill p-aberta">${ab.length} aberta${ab.length>1?"s":""}</span>`:`<span class="pill ${m.etapa===1?"p-acc":"p-neutra"}">${esc(m.estado)}</span>`}</div>
-    <dl><dt>Em aberto</dt><dd class="num">${brl(ab.reduce((a,d)=>a+Math.abs(Number(d.valor)||0),0))}</dd>
-      <dt>Último arquivo</dt><dd>${ult?dataBR(ult.em):"—"}</dd></dl></a>`;
+    <div class="mod-top"><div><div class="etapa">Módulo ${m.etapa}</div><h3>${esc(m.nome)}</h3></div>${pill}</div>
+    <dl>${linhas}<dt>Último arquivo</dt><dd>${ult?dataBR(ult.em):"—"}</dd></dl></a>`;
 }
 
 /* ---------- Página de módulo ---------- */
