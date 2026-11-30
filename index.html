@@ -225,7 +225,7 @@ details.outros{padding:0}details.outros summary{cursor:pointer;padding:14px 18px
 .seg{display:flex;gap:6px}.nav-per{display:flex;gap:10px;align-items:center}.nav-per b{font-family:var(--f-display);font-size:1.05rem;min-width:13ch;text-align:center}
 .mix{display:flex;flex-direction:column;gap:12px}
 .mix-barra{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px;background:var(--sunk)}
-table.fluxo td,table.fluxo th{white-space:nowrap}
+table.fluxo td,table.fluxo th{white-space:nowrap;padding:8px 9px}
 table.fluxo .sep-l{border-left:1px solid var(--line)}
 table.fluxo tfoot td{font-weight:600;border-top:2px solid var(--line);border-bottom:0}
 table.fluxo .apagado{color:var(--line)}
@@ -692,7 +692,6 @@ function vVendas(){
     tot.trinks+=l.trinks; tot.gestaoclick+=l.gc; tot.total+=l.total; linhas.push(l);
   }
   porForma.gc=tot.gestaoclick;
-  const maxDia=Math.max(1,...linhas.map(l=>l.total));
   const uT=ultimoEnvio("trinks"), uG=ultimoEnvio("gestaoclick");
   const colsF=FORMAS.filter(([f])=>f!=="outros"||linhas.some(l=>l.f.outros));
   const partes=[...colsF.map(([f,n])=>[f,n,porForma[f]||0]),["gc","GestãoClick",tot.gestaoclick]].filter(x=>x[2]>0);
@@ -718,8 +717,8 @@ function vVendas(){
   ${S.vendas.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia</th>${colsF.map(([,n])=>`<th class="r">${n}</th>`).join("")}<th class="r sep-l">Trinks</th><th class="r">GestãoClick</th><th class="r sep-l">Total do dia</th><th>Conferência</th></tr></thead>
     <tbody>${linhas.map(l=>`<tr class="${l.tem?"":"vazio-dia"}"><td class="num"><span class="dsem">${diaSemana(l.data)}</span> ${ddmm(l.data)}</td>
       ${colsF.map(([f])=>cel(l.f[f])).join("")}<td class="r num sep-l">${l.trinks?brl(l.trinks):"—"}</td>${cel(l.gc)}
-      <td class="r num sep-l forte"><div class="tot-dia"><span class="barrinha" style="width:${Math.max(0,l.total)/maxDia*100}%"></span><span>${l.tem?brl(l.total):"—"}</span></div></td>
-      <td>${l.tem?`<span class="pill p-neutra" title="A conferência liga quando chegarem os extratos da Stone e do Sicoob">Aguarda extratos</span>`:`<span class="meta">sem vendas</span>`}</td></tr>`).join("")}</tbody>
+      <td class="r num sep-l forte">${l.tem?brl(l.total):"—"}</td>
+      <td>${l.tem?`<span class="pill p-neutra" title="A conferência liga quando chegarem os extratos da Stone e do Sicoob">Pendente</span>`:`<span class="meta">sem vendas</span>`}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td>Total</td>${colsF.map(([f])=>`<td class="r num">${brl(porForma[f]||0)}</td>`).join("")}<td class="r num sep-l">${brl(tot.trinks)}</td><td class="r num">${brl(tot.gestaoclick)}</td><td class="r num sep-l">${brl(tot.total)}</td><td></td></tr></tfoot>
   </table></div>
   <p class="meta">Próximo passo: a coluna Conferência vai comparar o total de cada dia com o que entrou (Stone, Pix e depósitos no Sicoob).</p>`
