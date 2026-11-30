@@ -948,7 +948,7 @@ function vCaixa(){
       <div class="caixa kpi"><span class="rot">Vendido em dinheiro</span><span class="val">${brl(tE)}</span><span class="sub">lançado no Trinks</span></div>
       <div class="caixa kpi"><span class="rot">Comprovantes</span><span class="val">${brl(tC)}</span><span class="sub">${deps.length} depósito${deps.length===1?"":"s"} registrado${deps.length===1?"":"s"}</span></div>
       <div class="caixa kpi"><span class="rot">Entrou no Sicoob</span><span class="val">${brl(tB)}</span><span class="sub">depósitos em dinheiro no extrato</span></div>
-      <div class="caixa kpi ${Math.abs(falta)>TOL?"alerta":""}"><span class="rot">${falta>=0?"Falta depositar":"Depositado a mais"}</span><span class="val">${brl(Math.abs(falta))}</span><span class="sub">${c0||c1?`já conta ${varC>=0?"+":""}${brl(varC)} de troco no cofre`:"sem registro de troco no cofre"}</span></div>
+      <div class="caixa kpi ${Math.abs(falta)>TOL?"alerta":""}"><span class="rot">${falta>=0?"Falta depositar":"Depositado a mais"}</span><span class="val">${brl(Math.abs(falta))}</span><span class="sub">pelos comprovantes · pelo extrato: ${brl(Math.max(0,r2(tE-tB-varC)))} · ${c0||c1?`troco do cofre ${varC>=0?"+":""}${brl(varC)}`:"sem troco no cofre registrado"}</span></div>
     </div>
     ${naoAchou.length||semComp.length?`<section class="caixa pad sec alerta-box"><h2>O que não bateu</h2><ul class="lista-prob">
       ${naoAchou.map(d=>`<li>Comprovante de <b>${brl(d.valor)}</b> em ${dataBR(d.data)} (enviado por ${esc(nome(d.criado_por))}): <b class="neg">não achei esse depósito no extrato do Sicoob</b>.</li>`).join("")}
