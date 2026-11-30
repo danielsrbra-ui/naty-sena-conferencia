@@ -974,15 +974,15 @@ function vCartoes(){
     <div class="caixa kpi ${tot.falta>TOL?"alerta":""}"><span class="rot">Não chegou</span><span class="val">${brl(tot.falta)}</span><span class="sub">${tot.ruins} dia${tot.ruins===1?"":"s"} com diferença</span></div>
     <div class="caixa kpi"><span class="rot">Dias conferidos</span><span class="val">${conf.length}</span><span class="sub">${dias.length-conf.length?`${dias.length-conf.length} esperando arquivo`:"todos com Stone e Sicoob"}</span></div>
   </div>
+  <section class="sec"><div class="sec-cab"><h2>Auditoria dia a dia</h2><span>por dia da venda: Trinks → Stone → Sicoob</span></div>
+    <div class="acoes nao-imprime"><button class="btn" data-a="aud-excel">Baixar auditoria em Excel</button><button class="btn" data-a="imprimir">Imprimir</button><span class="meta">Clique em <b>Vendas</b> para ver cada venda do dia.</span></div>
+    ${blocoAuditoria(p)}
+  </section>
   ${probs.length?`<section class="caixa pad sec alerta-box"><div class="sec-cab"><h2>O que não bateu</h2>
       ${novos.length&&P().justifica?`<button class="btn pri" data-a="registrar-difs" ${S.ocupado?"disabled":""}>Registrar ${novos.length} como divergência${novos.length>1?"s":""}</button>`:`<span class="meta">${probs.length===novos.length?"":"já registradas em Divergências"}</span>`}</div>
     <p class="meta">Cada item abaixo é um pagamento que a Stone marca como <b>Pago</b>, mas o valor não apareceu no extrato do Sicoob naquele dia. Vale perguntar à Stone para qual conta esse dinheiro foi.</p>
     ${conf.filter(L=>L.problemas.length).map(L=>`<div class="prob-dia"><h3>${diaSemana(L.data)} ${dataBR(L.data)}</h3><ul>${L.problemas.map(linhaProb).join("")}</ul></div>`).join("")}
   </section>`:conf.length?`<p class="ok-linha">✓ Todos os pagamentos da Stone deste período caíram no Sicoob.</p>`:""}
-  <section class="sec"><div class="sec-cab"><h2>Auditoria dia a dia</h2><span>por dia da venda: Trinks → Stone → Sicoob</span></div>
-    <div class="acoes nao-imprime"><button class="btn" data-a="aud-excel">Baixar auditoria em Excel</button><button class="btn" data-a="imprimir">Imprimir</button><span class="meta">Clique em <b>Vendas</b> para ver cada venda do dia.</span></div>
-    ${blocoAuditoria(p)}
-  </section>
   <section class="sec"><div class="sec-cab"><h2>Pagamentos da Stone, dia a dia</h2><span>valores líquidos · dia em que o dinheiro cai</span></div>
   ${dias.length?`<div class="caixa rolagem"><table class="fluxo"><thead><tr><th>Dia do pagamento</th><th class="r sep-l">Crédito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Débito: Stone</th><th class="r">no Sicoob</th><th class="r sep-l">Diferença</th><th>Situação</th></tr></thead><tbody>
     ${dias.map(L=>`<tr><td class="num"><span class="dsem">${diaSemana(L.data)}</span> ${ddmm(L.data)}</td>${cel(L.cred.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.cred.rec)}${cel(L.deb.esp).replace('<td class="r','<td class="r sep-l')}${cel(L.deb.rec)}
